@@ -65,8 +65,12 @@ PY
       gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
     fi
   else
+    # This job is main-only. A long build can finish after main advances; the
+    # Actions token rejects creating a Release against that stale GITHUB_SHA.
+    # Keep the package commit in the manifest/notes, but resolve the tag from
+    # the current main branch so publishing remains reliable.
     gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$kind $version for Android arm64" \
-      --notes-file "$notes" --draft --target "$GITHUB_SHA"
+      --notes-file "$notes" --draft --target main
     gh release upload "$tag" "$asset" "$checksum" "$manifest" --repo "$GITHUB_REPOSITORY"
     gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
   fi
