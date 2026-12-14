@@ -103,6 +103,6 @@ python3 -m packager verify --version 23.1.7 --out out --work .work
 python3 -m packager smoke --out out --work .work-smoke
 ```
 
-`release.yml` 首先手动发布单个版本；LLVM 与 OLLVM 两个包均完成 ELF 检查、bionic 冒烟、Release 与索引验收后，再启用每日上游检查。自动批次每次最多两个 LLVM 版本。一次失败会在相同打包提交上被 planner 识别并暂缓自动重试；修复提交后重新尝试，或手动指定 `version` 重跑。旧版本确实不能编译时，依据实际 Actions 日志记录原因后跳过。
+`release.yml` 首先手动发布单个版本；LLVM 23.1.7 与匹配的 OLLVM 23.1.7 已完成 ELF 检查、bionic 冒烟、Release 与索引验收，因此已开启每日 UTC 03:23 的上游检查。自动批次每次最多两个 LLVM 版本。一次失败会在相同打包提交上被 planner 识别并暂缓自动重试；修复提交后重新尝试，或手动指定 `version` 重跑。旧版本确实不能编译时，依据实际 Actions 日志记录原因后跳过。
 
 仓库打包脚本采用 MIT 许可证。LLVM 与 OLLVM 上游许可全文、源码 commit、来源链接与改动说明随各自包一起提供。

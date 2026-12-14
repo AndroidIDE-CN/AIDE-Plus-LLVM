@@ -102,6 +102,6 @@ python3 -m packager verify --version 23.1.7 --out out --work .work
 python3 -m packager smoke --out out --work .work-smoke
 ```
 
-The first `release.yml` run is manual and publishes one version. After the LLVM and OLLVM packages pass ELF checks, bionic smoke tests, Release checks, and index validation, the daily check is enabled. Each automatic run handles up to two LLVM versions. A failed version is not retried automatically on the same packager commit; a code fix changes the commit and enables a retry, while a manual version selection can retry explicitly. If an older version cannot be built, its reason is taken from the actual Actions log before it is skipped.
+The first `release.yml` run is manual and publishes one version. LLVM 23.1.7 and matching OLLVM 23.1.7 have passed ELF checks, bionic smoke tests, Release checks, and index validation, so the daily check is now enabled at 03:23 UTC. Each automatic run handles up to two LLVM versions. A failed version is not retried automatically on the same packager commit; a code fix changes the commit and enables a retry, while a manual version selection can retry explicitly. If an older version cannot be built, its reason is taken from the actual Actions log before it is skipped.
 
 Packaging scripts use the MIT license. Each archive carries the upstream licenses, source commit, source URLs, and build notes.
