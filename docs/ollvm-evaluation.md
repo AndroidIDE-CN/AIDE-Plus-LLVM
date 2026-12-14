@@ -1,0 +1,20 @@
+# OLLVM branch evaluation
+
+Checked 2026-12-14 against GitHub repository metadata, current README/source trees, and visible license files.
+
+| Candidate | Recent maintenance | Pass coverage | Build / use model | License and decision |
+|---|---|---|---|---|
+| [eshard/obfuscator-llvm](https://github.com/eshard/obfuscator-llvm) | Commits on 2026-10-13/14 update compatibility for LLVM 23. | Flattening, bogus control flow, substitution, basic-block split, string encryption. | Out-of-tree CMake shared pass plugin. Upstream documents `-fpass-plugin` and named pipeline passes; this repository adds a CMake install rule and links it to the matching LLVM shared library for Android loading. | `LICENSE-OBFUSCATOR.TXT` explicitly grants the UIUC/NCSA license. Selected. It is a permissive BSD-like license compatible with redistribution alongside LLVM's Apache-2.0 WITH LLVM-exception license. No upstream release tags exist, so package versions follow the base LLVM release. |
+| [lich4/ollvm-pass](https://github.com/lich4/ollvm-pass) | Updated through 2026-04-28. | Combines original OLLVM and Hikari material; README describes multiple pass families and policy-based application. | Separate CMake builds for `obfuscator/` and `hikari/`; README says tested on macOS with LLVM 15–19, no Windows support. | No license file or GitHub license declaration was found in the inspected root. Cannot confirm redistribution terms; not selected. |
+| [DreamSoule/ollvm17](https://github.com/DreamSoule/ollvm17) | Last repository push shown by GitHub was 2024-10-08, outside the requested 2025–2026 update window. | Flattening, bogus control flow, substitution, string obfuscation, splitting, indirect branch/call/global. | In-tree patch/replacement against LLVM 17.0.6 source; manual CMake build of patched LLVM. | No license file was present in the inspected repository root; not selected. |
+| [obfuscator-llvm/obfuscator](https://github.com/obfuscator-llvm/obfuscator) | Original official branch; no longer follows modern LLVM releases. | Original flattening, bogus control flow, substitution and related passes. | Integrated into LLVM 4.0 source; requires building a separate compiler fork. | LLVM-family license text is available, but the project is incompatible with the current LLVM release cadence; baseline only, not selected. |
+
+## Selection rationale
+
+EShard is the only inspected branch that meets all three requested conditions at once: recent maintenance in 2026, full pass families including string encryption, and a visible permissive license. Its plugin API keeps LLVM itself on the official upstream tag and avoids maintaining a large merged compiler fork. Building the plugin against the exact same LLVM release and linking the matching `libLLVM` makes version compatibility explicit; the package reports this relationship in metadata and release labels.
+
+The source tree has no formal release tags. Therefore `ollvm-23.1.7` means the EShard plugin commit captured by the build, compiled against LLVM 23.1.7. LLVM 23 is the first supported release because this is the version explicitly named by the branch's 2026 compatibility work. The planner publishes OLLVM only for the latest stable LLVM version, and compares the current plugin commit with that release's manifest each day. The full plugin commit and source archive SHA-256 are stored in `aide-package.json`, the Release notes, and the repository index; a changed plugin source replaces the same-version package under the repository's asset replacement policy.
+
+## SPDX compatibility note
+
+LLVM subprojects use Apache-2.0 WITH LLVM-exception. EShard's license is the University of Illinois/NCSA Open Source License, a permissive license with attribution and non-endorsement conditions. It does not impose a reciprocal source obligation and can be distributed together with LLVM while retaining both full license notices. This project includes each license in the corresponding archive and identifies the plugin source commit; no EShard source is copied into the LLVM source tree.

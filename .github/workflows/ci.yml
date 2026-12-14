@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Python sources
+        run: python3 -m compileall -q packager tests
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Validate index.json
+        run: python3 -m packager index --check --out index.json
+      - name: Check workflow action pins
+        run: python3 -m unittest tests.test_workflows -v

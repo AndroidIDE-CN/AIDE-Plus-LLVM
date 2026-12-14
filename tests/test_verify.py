@@ -1,0 +1,51 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from packager import verify
+from packager.upstream import CONFIG
+
+
+class VerifyTests(unittest.TestCase):
+    def test_executable_mode_shared_library_is_not_misclassified_as_pie(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            package = base / "ollvm-23.1.7"
+            library = package / "lib/libLLVMObfuscator.so"
+            library.parent.mkdir(parents=True)
+            library.write_bytes(b"\x7fELF" + b"\0" * 64)
+            library.chmod(0o755)
+            (package / "aide-package.json").write_text(json.dumps({
+                "kind": "ollvm", "version": "23.1.7", "minApi": 28,
+            }), encoding="utf-8")
+
+            ndk = base / "ndk"
+            readelf = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+            readelf.parent.mkdir(parents=True)
+            readelf.touch()
+            api_dir = ndk / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/28"
+            api_dir.mkdir(parents=True)
+            for name in CONFIG["system_libraries"]:
+                (api_dir / name).touch()
+
+            def fake_readelf(_tool, *args):
+                if args[0] == "-h":
+                    return "Class: ELF64\nMachine: AArch64\nType: DYN (Shared object file)\n"
+                if args[0] == "-l":
+                    return "Program Headers:\n"
+                if args[0] == "-d":
+                    return "Dynamic section at offset 0 contains 0 entries:\n"
+                if args[0] == "--dyn-syms":
+                    return "Symbol table '.dynsym' contains 0 entries:\n"
+                raise AssertionError(args)
+
+            with patch.object(verify, "_readelf", side_effect=fake_readelf):
+                result = verify.verify_package(package, ndk, "ollvm", "23.1.7")
+            self.assertEqual(result["result"], "passed")
+            self.assertEqual(result["elf_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

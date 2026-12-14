@@ -1,0 +1,95 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Package kinds to publish
+        type: choice
+        options: [all, llvm, ollvm]
+        default: all
+      version:
+        description: Official LLVM version (empty selects the initial backfill)
+        type: string
+        default: ""
+      limit:
+        description: Maximum versions in an automatic batch
+        type: number
+        default: 2
+      rebuild:
+        description: Replace this repository's same-version Release assets
+        type: boolean
+        default: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.repository == 'AndroidIDE-CN/AIDE-Plus-LLVM'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE_KIND: ${{ inputs.kind || 'all' }}
+      PACKAGE_VERSION: ${{ inputs.version }}
+      PACKAGE_LIMIT: ${{ inputs.limit || 2 }}
+      PACKAGE_REBUILD: ${{ inputs.rebuild }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Plan stable upstream releases
+        id: plan
+        run: |
+          args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA")
+          if [[ -n "$PACKAGE_VERSION" ]]; then args+=(--version "$PACKAGE_VERSION"); fi
+          if [[ "$PACKAGE_REBUILD" == "true" ]]; then args+=(--force); fi
+          python3 -m packager plan "${args[@]}" | tee plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+          matrix=$(python3 -c 'import json; print(json.dumps(json.load(open("plan.json")), separators=(",", ":")))')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: plan
+    if: ${{ needs.plan.outputs.matrix != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ matrix.version }}
+      kinds: ${{ join(matrix.kinds, ',') }}
+
+  index:
+    needs: [plan, package]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: llvm-index
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Regenerate index from all public Releases
+        run: bash .github/scripts/update_index.sh

@@ -1,0 +1,357 @@
+"""Build LLVM and its matching OLLVM pass from authenticated upstream sources."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+from .archive import create_tar_xz, extract_ndk, extract_source, write_package_metadata
+from .upstream import CONFIG, ROOT, _download, api, check_ndk_revision, fetch_llvm_source, fetch_ndk, llvm_release
+
+
+class BuildError(RuntimeError):
+    pass
+
+
+def _run(command, *, cwd=None, env=None):
+    print("+ " + " ".join(map(str, command)), flush=True)
+    result = subprocess.run(list(map(str, command)), cwd=cwd, env=env)
+    if result.returncode:
+        raise BuildError(f"command exited {result.returncode}: {' '.join(map(str, command))}")
+
+
+def _source_epoch(release):
+    return int(dt.datetime.fromisoformat(release["published_at"].replace("Z", "+00:00")).timestamp())
+
+
+def _fetch_ollvm(work: Path):
+    repository = CONFIG["ollvm"]["repository"]
+    branch = CONFIG["ollvm"]["branch"]
+    commit = api(f"repos/{repository}/commits/{branch}")["sha"]
+    archive_url = f"https://codeload.github.com/{repository}/tar.gz/{commit}"
+    archive = work / "downloads" / f"ollvm-{commit}.tar.gz"
+    data = _download(archive_url, archive)
+    source = extract_source_tarball(archive, work / "sources" / "ollvm", f"{repository.split('/')[1]}-{commit}")
+    return source, {"repository": repository, "branch": branch, "commit": commit,
+                    "url": archive_url, "sha256": data["sha256"], "size": data["size"]}
+
+
+def extract_source_tarball(archive: Path, destination: Path, root: str):
+    import gzip
+    import tarfile
+
+    destination.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "r:gz") as source:
+        members = source.getmembers()
+        roots = set()
+        for member in members:
+            parts = Path(member.name).parts
+            if not parts or Path(member.name).is_absolute() or ".." in parts:
+                raise BuildError(f"unsafe OLLVM source archive path: {member.name}")
+            roots.add(parts[0])
+            if not (member.isfile() or member.isdir() or member.issym()):
+                raise BuildError(f"unsupported OLLVM source archive entry: {member.name}")
+        if roots != {root}:
+            raise BuildError(f"OLLVM source roots {sorted(roots)}; expected {root}")
+        for member in members:
+            target = destination.joinpath(*Path(member.name).parts)
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.issym():
+                link = Path(member.linkname)
+                if link.is_absolute() or ".." in link.parts:
+                    raise BuildError(f"unsafe OLLVM symlink: {member.name}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.symlink_to(member.linkname)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                stream = source.extractfile(member)
+                if stream is None:
+                    raise BuildError(f"cannot read OLLVM source file: {member.name}")
+                with stream, target.open("wb") as output:
+                    shutil.copyfileobj(stream, output, 1 << 20)
+                target.chmod(member.mode & 0o777)
+    return destination / root
+
+
+def _build_host_tablegens(source: Path, work: Path):
+    """Build native generators that the Android cross build cannot execute."""
+    build = work / "build/host-tablegen"
+    if os.environ.get('AIDE_HOST_TOOLS'):
+        native = Path(os.environ['AIDE_HOST_TOOLS']).resolve()
+        paths = {'LLVM_TABLEGEN': native / 'llvm-tblgen', 'CLANG_TABLEGEN': native / 'clang-tblgen'}
+        for path in paths.values():
+            _run([path, '--version'])
+        return paths
+    _run([
+        "cmake", "-S", source / "llvm", "-B", build, "-G", "Ninja",
+        "-DLLVM_ENABLE_PROJECTS=clang", "-DLLVM_TARGETS_TO_BUILD=X86",
+        "-DLLVM_INCLUDE_TESTS=OFF", "-DLLVM_INCLUDE_EXAMPLES=OFF",
+        "-DLLVM_INCLUDE_BENCHMARKS=OFF", "-DCMAKE_BUILD_TYPE=Release",
+    ])
+    _run(["cmake", "--build", build, "--target", "llvm-tblgen", "clang-tblgen",
+          "--parallel", str(max(2, min(os.cpu_count() or 2, 8)))])
+    result = {"LLVM_TABLEGEN": build / "bin/llvm-tblgen", "CLANG_TABLEGEN": build / "bin/clang-tblgen"}
+    missing = [str(path) for path in result.values() if not path.is_file()]
+    if missing:
+        raise BuildError("native TableGen build did not produce: " + ", ".join(missing))
+    return result
+
+
+def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version: str,
+                     source_date_epoch: int, *, ollvm: bool = False, llvm_dir: Path | None = None,
+                     tablegens: dict | None = None):
+    toolchain = ndk / "build/cmake/android.toolchain.cmake"
+    flags = f"-ffile-prefix-map={source}=/src/llvm -fdebug-prefix-map={source}=/src/llvm"
+    env = os.environ.copy()
+    env["SOURCE_DATE_EPOCH"] = str(source_date_epoch)
+    if not ollvm:
+        projects = ["clang", "clang-tools-extra", "lld"]
+        for optional in ("bolt", "polly"):
+            if (source / optional).is_dir():
+                projects.append(optional)
+        command = [
+            "cmake", "-S", source / "llvm", "-B", build, "-G", "Ninja",
+            f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", f"-DCMAKE_ANDROID_NDK={ndk}",
+            "-DCMAKE_SYSTEM_NAME=Android", "-DCMAKE_SYSTEM_VERSION=28", "-DANDROID_PLATFORM=android-28",
+            "-DCMAKE_ANDROID_ARCH_ABI=arm64-v8a", "-DCMAKE_ANDROID_STL_TYPE=c++_static",
+            f"-DCMAKE_INSTALL_PREFIX={prefix}", "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
+            "-DCMAKE_POSITION_INDEPENDENT_CODE=ON", f"-DCMAKE_C_FLAGS={flags}",
+            f"-DCMAKE_CXX_FLAGS={flags}", f"-DLLVM_ENABLE_PROJECTS={';'.join(projects)}",
+            "-DLLVM_TARGETS_TO_BUILD=AArch64;ARM;BPF;WebAssembly;X86;RISCV",
+            "-DLLVM_HOST_TRIPLE=aarch64-linux-android28", "-DLLVM_PARALLEL_LINK_JOBS=1",
+            "-DBOLT_ENABLE_RUNTIME=OFF", "-DCLANG_LINK_CLANG_DYLIB=ON",
+            "-DLLVM_ENABLE_BINDINGS=OFF", "-DLLVM_ENABLE_OCAMLDOC=OFF",
+            "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG", "-DLLVM_ENABLE_PLUGINS=ON",
+            "-DLLVM_BUILD_LLVM_DYLIB=ON", "-DLLVM_LINK_LLVM_DYLIB=ON",
+            "-DLLVM_ENABLE_LTO=OFF", "-DLLVM_ENABLE_ASSERTIONS=OFF", "-DLLVM_ENABLE_RTTI=ON",
+            "-DLLVM_ENABLE_EH=ON", "-DLLVM_ENABLE_ZLIB=OFF", "-DLLVM_ENABLE_ZSTD=OFF",
+            "-DLLVM_ENABLE_TERMINFO=OFF", "-DLLVM_ENABLE_LIBXML2=OFF", "-DLLVM_INCLUDE_TESTS=OFF",
+            "-DLLVM_INCLUDE_EXAMPLES=OFF", "-DLLVM_INCLUDE_BENCHMARKS=OFF",
+            "-DCLANG_ENABLE_STATIC_ANALYZER=ON", "-DCLANG_ENABLE_ARCMT=OFF",
+            "-DCLANG_TOOLS_EXTRA_INCLUDE_DOCS=OFF", "-DCLANG_DEFAULT_LINKER=lld",
+            "-DLLVM_APPEND_VC_REV=OFF", f"-DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android28",
+        ]
+        if tablegens:
+            command.extend(f"-D{name}={path}" for name, path in tablegens.items())
+            command.append(f"-DLLVM_NATIVE_TOOL_DIR={tablegens['LLVM_TABLEGEN'].parent}")
+    else:
+        command = [
+            "cmake", "-S", source, "-B", build, "-G", "Ninja",
+            f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", f"-DCMAKE_ANDROID_NDK={ndk}",
+            "-DCMAKE_SYSTEM_NAME=Android", "-DCMAKE_SYSTEM_VERSION=28", "-DANDROID_PLATFORM=android-28",
+            "-DCMAKE_ANDROID_ARCH_ABI=arm64-v8a", "-DCMAKE_ANDROID_STL_TYPE=c++_static",
+            f"-DCMAKE_INSTALL_PREFIX={prefix}", "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", f"-DLLVM_DIR={llvm_dir / 'lib/cmake/llvm'}",
+            f"-DCMAKE_INSTALL_RPATH=$ORIGIN/../../../llvm/{version}/lib",
+            f"-DCMAKE_CXX_FLAGS={flags}",
+        ]
+    command.extend(['-DANDROID_ABI=arm64-v8a', '-DANDROID_STL=c++_static',
+                    '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_SKIP_RPATH=OFF'])
+    _run(command, env=env)
+    return env
+
+
+def _install_llvm_tools(prefix: Path, source: Path):
+    major = prefix.name.split("-")[1].split(".")[0]
+    expected = list(CONFIG["required_tools"])
+    has_bolt = (source / "bolt").is_dir()
+    if not has_bolt:
+        expected = [tool for tool in expected if tool not in CONFIG["bolt_tools"]]
+    expected.append(f"clang-{major}")
+    missing = [tool for tool in expected if not (prefix / "bin" / tool).exists()]
+    if not has_bolt:
+        missing.extend(tool for tool in CONFIG["bolt_tools"] if tool not in missing)
+    omitted_paths = []
+    if int(major) >= CONFIG["full_tool_parity_major"]:
+        if missing:
+            raise BuildError("required LLVM tools are missing: " + ", ".join(missing))
+        for name in CONFIG["required_libexec"]:
+            if not (prefix / "libexec" / name).is_file():
+                raise BuildError(f"required LLVM helper is missing: libexec/{name}")
+        for name in CONFIG["required_share"]:
+            if not (prefix / "share" / name).is_file():
+                raise BuildError(f"required LLVM support file is missing: share/{name}")
+        for name in CONFIG["required_directories"]:
+            if not (prefix / name).is_dir():
+                raise BuildError(f"required LLVM support directory is missing: {name}")
+    else:
+        core_missing = [tool for tool in CONFIG["core_tools"] if not (prefix / "bin" / tool).exists()]
+        if core_missing:
+            raise BuildError("historical LLVM release is missing required compiler tools: " + ", ".join(core_missing))
+        omitted_paths.extend(name for name in CONFIG["required_libexec"]
+                             if not (prefix / "libexec" / name).is_file())
+        omitted_paths.extend(name for name in CONFIG["required_share"]
+                             if not (prefix / "share" / name).is_file())
+        omitted_paths.extend(name for name in CONFIG["required_directories"] if not (prefix / name).is_dir())
+    if not list((prefix / 'lib/clang').glob(major + '*/include')):
+        raise BuildError(f"Clang {major} builtin headers are missing")
+    return {"tools": sorted(set(missing)), "paths": sorted(set(omitted_paths))}
+
+
+def _install_ndk_builtins(prefix: Path, ndk_root: Path, major: str):
+    prebuilt = ndk_root / "toolchains/llvm/prebuilt/linux-x86_64"
+    candidates = sorted((prebuilt / "lib/clang").glob("*/lib/linux/libclang_rt.builtins-aarch64-android.a"))
+    if not candidates:
+        raise BuildError("verified NDK has no Android arm64 compiler-rt builtins archive")
+    runtime = candidates[-1]
+    resource = next((prefix / 'lib/clang').glob(major + '*/include')).parent
+    destination = resource / "lib/linux/libclang_rt.builtins-aarch64-android.a"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(runtime, destination)
+    return {"source": runtime.relative_to(ndk_root).as_posix(), "destination": destination.relative_to(prefix).as_posix()}
+
+
+def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
+    kinds = tuple(dict.fromkeys(kinds))
+    if not kinds or set(kinds) - {"llvm", "ollvm"}:
+        raise BuildError("kinds must include llvm and/or ollvm")
+    if "ollvm" in kinds and int(version.split(".", 1)[0]) < CONFIG["ollvm"]["minimum_llvm_major"]:
+        raise BuildError(f"eshard/obfuscator-llvm requires LLVM {CONFIG['ollvm']['minimum_llvm_major']} or newer")
+    release = llvm_release(version)
+    source_archive, source_digest = fetch_llvm_source(release, work)
+    source = extract_source(source_archive, work / "sources", f"llvm-project-{version}.src")
+    ndk_archive, ndk_digest = fetch_ndk(work)
+    ndk_root = extract_ndk(ndk_archive, work / "ndk", "android-ndk-r28c")
+    check_ndk_revision(ndk_root)
+    epoch = _source_epoch(release)
+    llvm_root_name = f"llvm-{version}"
+    llvm_prefix = out / "stage/llvm" / llvm_root_name
+    llvm_build = work / "build/llvm"
+    llvm_prefix.mkdir(parents=True, exist_ok=True)
+    tablegens = _build_host_tablegens(source, work)
+    env = _cmake_configure(source, llvm_build, llvm_prefix, ndk_root, version, epoch, tablegens=tablegens)
+    _run(["cmake", "--build", llvm_build, "--target", "install/strip", "--parallel",
+          str(max(2, min(os.cpu_count() or 2, 8)))], env=env)
+    if not (llvm_prefix / 'bin/ld').exists():
+        (llvm_prefix / 'bin/ld').symlink_to('ld.lld')
+    for name in ('llvm', 'clang', 'clang-tools-extra', 'lld', 'bolt', 'polly', 'compiler-rt'):
+        license_file = source / name / 'LICENSE.TXT'
+        if license_file.is_file():
+            shutil.copyfile(license_file, llvm_prefix / f'LICENSE-{name}.TXT')
+    omitted_tools = _install_llvm_tools(llvm_prefix, source)
+    bundled_runtime = _install_ndk_builtins(llvm_prefix, ndk_root, version.split(".", 1)[0])
+    llvm_manifest_source = {
+        "repository": CONFIG["upstream"], "tag": release["tag"], "url": release["release_url"],
+        "sourceUrl": release["source_url"], "sourceSha256": source_digest["sha256"],
+        "signer": source_digest["signer"], "publishedAt": release["published_at"],
+        "bootstrapNdk": CONFIG["ndk"]["revision"], "bootstrapNdkSha1": ndk_digest["sha1"],
+        "omittedTools": omitted_tools["tools"], "omittedPaths": omitted_tools["paths"],
+        "bundledCompilerRt": bundled_runtime,
+    }
+    build_meta = {"packager": os.environ.get("GITHUB_SHA", "local"),
+                  "date": dt.datetime.now(dt.timezone.utc).date().isoformat()}
+    write_package_metadata(llvm_prefix, "llvm", version, llvm_manifest_source, build_meta)
+    license_file = source / 'LICENSE.TXT'
+    shutil.copyfile(license_file if license_file.is_file() else source / 'llvm/LICENSE.TXT', llvm_prefix / 'LICENSE.TXT')
+    ndk_notice = ndk_root / "NOTICE"
+    if not ndk_notice.is_file():
+        raise BuildError("verified NDK archive is missing its NOTICE file")
+    shutil.copyfile(ndk_notice, llvm_prefix / "NOTICE-NDK.txt")
+    (llvm_prefix / "NOTICE-ANDROID.txt").write_text(
+        f"LLVM {version} built for Android arm64 (bionic), minimum API 28.\n"
+        f"Official source: {release['release_url']}\n"
+        f"Source SHA-256: {source_digest['sha256']}\n"
+        f"LLVM release signer: {source_digest['signer'] or 'GitHub official asset SHA-256'}\n"
+        f"Bootstrap NDK: r28c ({CONFIG['ndk']['revision']}); official SHA-1 {ndk_digest['sha1']}\n"
+        f"Bundled Android arm64 compiler-rt builtins: {bundled_runtime['source']}\n"
+        "Executable ELF files are dynamic PIE with /system/bin/linker64 and use bionic system libraries.\n",
+        "utf-8")
+    # Keep the build tree for plugin compilation, not the static SDK in the distribution.
+    for name in ('include', 'lib/cmake'):
+        directory = llvm_prefix / name
+        if directory.is_dir():
+            shutil.rmtree(directory)
+    for library in (llvm_prefix / 'lib').glob('*.a'):
+        library.unlink()
+    llvm_asset = out / f"llvm-{version}-aarch64-linux-android.tar.xz"
+    llvm_info = create_tar_xz(llvm_prefix, llvm_root_name, llvm_asset, epoch)
+    (out / (llvm_asset.name + ".sha256")).write_text(f"{llvm_info['sha256']}  {llvm_asset.name}\n", "ascii")
+    llvm_package = {
+        "package": {"kind": "llvm", "version": version, "label": f"LLVM {version} · Clang {version.split('.')[0]}",
+                    "asset": llvm_asset.name, "sha256": llvm_info["sha256"], "size": llvm_info["size"],
+                    "archiveRoot": llvm_root_name, "minApi": CONFIG["min_api"],
+                    "expandedSize": llvm_info["expanded_size"]},
+        "source": llvm_manifest_source, "build": build_meta,
+    }
+    (out / f"llvm-{version}.json").write_text(json.dumps(llvm_package, indent=2) + "\n", "utf-8")
+
+    summary = {"version": version, "llvm": {"asset": llvm_asset.name, **llvm_info},
+               "llvm_tools": sorted(path.name for path in (llvm_prefix / "bin").iterdir()),
+               "source": llvm_manifest_source,
+               "ndk": {"version": CONFIG["ndk"]["revision"], **ndk_digest},
+               "build": build_meta, "requestedKinds": list(kinds)}
+    if "ollvm" not in kinds:
+        (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", "utf-8")
+        return summary
+
+    ollvm_source, ollvm_meta = _fetch_ollvm(work)
+    # This local build-only change links the standalone pass against the matching LLVM dylib.
+    cmake_lists = ollvm_source / "CMakeLists.txt"
+    text = cmake_lists.read_text("utf-8")
+    anchor = "add_library(LLVMObfuscator SHARED Plugin.cpp)"
+    if anchor not in text:
+        raise BuildError("OLLVM upstream CMakeLists.txt no longer has the expected plugin target")
+    text = text.replace(anchor, anchor + "\ntarget_link_libraries(LLVMObfuscator PRIVATE LLVM)\n"
+                        "install(TARGETS LLVMObfuscator LIBRARY DESTINATION lib)", 1)
+    cmake_lists.write_text(text, "utf-8")
+    ollvm_root_name = f"ollvm-{version}"
+    ollvm_prefix = out / "stage/ollvm" / ollvm_root_name
+    ollvm_build = work / "build/ollvm"
+    ollvm_prefix.mkdir(parents=True, exist_ok=True)
+    env = _cmake_configure(ollvm_source, ollvm_build, ollvm_prefix, ndk_root, version, epoch,
+                           ollvm=True, llvm_dir=llvm_build)
+    _run(["cmake", "--build", ollvm_build, "--parallel", str(os.cpu_count() or 2)], env=env)
+    _run(["cmake", "--install", ollvm_build], env=env)
+    plugin_candidates = list(ollvm_prefix.rglob("libLLVMObfuscator.so"))
+    if len(plugin_candidates) != 1:
+        raise BuildError("OLLVM did not install exactly one libLLVMObfuscator.so")
+    (ollvm_prefix / "bin").mkdir(exist_ok=True)
+    wrapper = ("#!/system/bin/sh\n"
+               "set -eu\n"
+               "HERE=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\n"
+               f"LLVM=\"$HERE/../../../llvm/{version}/bin/clang\"\n"
+               f"exec \"$LLVM\" -fpass-plugin=\"$HERE/../lib/libLLVMObfuscator.so\" \"$@\"\n")
+    (ollvm_prefix / "bin/clang-ollvm").write_text(wrapper, "utf-8")
+    (ollvm_prefix / "bin/clang++-ollvm").write_text(wrapper.replace("bin/clang\"", "bin/clang++\""), "utf-8")
+    for path in (ollvm_prefix / "bin").iterdir():
+        path.chmod(0o755)
+    plugin_license = ollvm_source / "LICENSE-OBFUSCATOR.TXT"
+    if not plugin_license.is_file():
+        raise BuildError("OLLVM license file is missing")
+    shutil.copyfile(plugin_license, ollvm_prefix / "LICENSE-OBFUSCATOR.TXT")
+    (ollvm_prefix / "LLVM-LICENSE.TXT").write_text((source / "LICENSE.TXT").read_text("utf-8"), "utf-8")
+    ollvm_source_meta = {**llvm_manifest_source, "pluginRepository": ollvm_meta["repository"],
+                         "pluginCommit": ollvm_meta["commit"], "pluginSourceUrl": ollvm_meta["url"],
+                         "pluginSourceSha256": ollvm_meta["sha256"]}
+    write_package_metadata(ollvm_prefix, "ollvm", version, ollvm_source_meta, build_meta)
+    (ollvm_prefix / "NOTICE-ANDROID.txt").write_text(
+        f"LLVM obfuscation pass plugin {version} for Android arm64.\n"
+        f"Based on LLVM {version}: {release['release_url']}\n"
+        f"Plugin source: https://github.com/{ollvm_meta['repository']}/tree/{ollvm_meta['commit']}\n"
+        f"Plugin source SHA-256: {ollvm_meta['sha256']}\n"
+        "Local build change: link LLVMObfuscator against the matching shared libLLVM and set an SDK-relative RUNPATH.\n"
+        "Requires the matching llvm-" + version + " package under android-sdk/llvm/" + version + ".\n",
+        "utf-8")
+    shutil.copyfile(ROOT / "tools/ollvm/README.md", ollvm_prefix / "README-ANDROID.txt")
+    ollvm_asset = out / f"ollvm-{version}-aarch64-linux-android.tar.xz"
+    ollvm_info = create_tar_xz(ollvm_prefix, ollvm_root_name, ollvm_asset, epoch)
+    (out / (ollvm_asset.name + ".sha256")).write_text(f"{ollvm_info['sha256']}  {ollvm_asset.name}\n", "ascii")
+    ollvm_package = {
+        "package": {"kind": "ollvm", "version": version, "label": f"OLLVM {version} · LLVM pass plugin",
+                    "asset": ollvm_asset.name, "sha256": ollvm_info["sha256"], "size": ollvm_info["size"],
+                    "archiveRoot": ollvm_root_name, "minApi": CONFIG["min_api"],
+                    "expandedSize": ollvm_info["expanded_size"]},
+        "source": ollvm_source_meta, "build": build_meta,
+    }
+    (out / f"ollvm-{version}.json").write_text(json.dumps(ollvm_package, indent=2) + "\n", "utf-8")
+    summary["ollvm"] = {"asset": ollvm_asset.name, **ollvm_info}
+    summary["plugin"] = ollvm_meta
+    (out / "build.json").write_text(json.dumps(summary, indent=2) + "\n", "utf-8")
+    return summary
+

@@ -1,0 +1,175 @@
+name: package
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      kinds:
+        required: true
+        type: string
+
+concurrency:
+  group: llvm-package-${{ inputs.version }}
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  host:
+    name: native generators ${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    permissions:
+      contents: read
+    env:
+      LLVM_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authenticate sources and compile native generators
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ninja-build
+          python3 -m venv "$RUNNER_TEMP/cmake-tools"
+          "$RUNNER_TEMP/cmake-tools/bin/pip" install 'cmake==3.31.6'
+          export PATH="$RUNNER_TEMP/cmake-tools/bin:$PATH"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from packager.build import _build_host_tablegens, extract_source, fetch_llvm_source, llvm_release
+          work = Path('.work').resolve()
+          version = os.environ['LLVM_VERSION']
+          archive, digest = fetch_llvm_source(llvm_release(version), work)
+          print(digest)
+          src = extract_source(archive, work / 'sources', f'llvm-project-{version}.src')
+          _build_host_tablegens(src, work)
+          PY
+          tar -C .work/build/host-tablegen/bin -czf native.tar.gz $(cd .work/build/host-tablegen/bin && printf '%s ' *tblgen)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ inputs.version }}
+          path: native.tar.gz
+          retention-days: 2
+  build:
+    needs: host
+    name: package ${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    env:
+      LLVM_VERSION: ${{ inputs.version }}
+      PACKAGE_KINDS: ${{ inputs.kinds }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: native-${{ inputs.version }}
+      - name: Reclaim temporary runner disk space
+        run: |
+          mkdir -p "$RUNNER_TEMP/generators"
+          tar -xzf native.tar.gz -C "$RUNNER_TEMP/generators"
+          echo "AIDE_HOST_TOOLS=$RUNNER_TEMP/generators" >> "$GITHUB_ENV"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /usr/local/lib/android/sdk
+          df -h /
+      - name: Install native build and inspection tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y --no-install-recommends python3-venv python3-pip ninja-build gnupg xz-utils binutils
+          python3 -m venv "$RUNNER_TEMP/cmake-tools"
+          "$RUNNER_TEMP/cmake-tools/bin/pip" install --disable-pip-version-check 'cmake==3.31.6'
+          echo "$RUNNER_TEMP/cmake-tools/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/cmake-tools/bin:$PATH"
+          cmake --version
+          ninja --version
+          gpg --version | head -n 1
+      - name: Build authenticated LLVM packages
+        run: python3 -m packager build --version "$LLVM_VERSION" --kinds "$PACKAGE_KINDS" --out out --work .work
+      - name: Check package contents and Android ELF requirements
+        run: python3 -m packager verify --version "$LLVM_VERSION" --kinds "$PACKAGE_KINDS" --out out --work .work
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ inputs.version }}
+          path: |
+            out/*.tar.xz
+            out/*.sha256
+            out/*.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  smoke:
+    name: bionic-smoke ${{ inputs.version }}
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      LLVM_VERSION: ${{ inputs.version }}
+      PACKAGE_KINDS: ${{ inputs.kinds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-${{ inputs.version }}
+          path: out
+      - name: Install Docker client
+        run: |
+          docker version
+          uname -m
+      - name: Run tools in Termux bionic and link a native executable
+        run: python3 -m packager smoke --kinds "$PACKAGE_KINDS" --out out --work .work-smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ inputs.version }}
+          path: out/smoke.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'AndroidIDE-CN/AIDE-Plus-LLVM'
+    name: publish ${{ inputs.version }}
+    needs: [build, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      LLVM_VERSION: ${{ inputs.version }}
+      PACKAGE_KINDS: ${{ inputs.kinds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-${{ inputs.version }}
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: smoke-${{ inputs.version }}
+          path: out
+      - name: Recheck uploaded file digests
+        run: |
+          for checksum in out/*.sha256; do (cd out && sha256sum --check "$(basename "$checksum")"); done
+      - name: Publish this version after its own smoke succeeds
+        run: bash .github/scripts/publish.sh out "$LLVM_VERSION" "$PACKAGE_KINDS"
