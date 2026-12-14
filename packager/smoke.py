@@ -8,8 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .archive import extract_ndk
-from .upstream import fetch_ndk
+from .archive import extract_ndk, extract_source, sha256_file
+from .upstream import fetch_ndk, check_ndk_revision, VERSION_RE
 
 
 class SmokeError(RuntimeError):
@@ -31,15 +31,27 @@ def smoke(out: Path, repository: Path, work: Path, image: str = "termux/termux-d
         raise SmokeError("Docker is required for the Termux/bionic smoke environment")
     ndk_archive, _ = fetch_ndk(work)
     ndk = extract_ndk(ndk_archive, work / "ndk", "android-ndk-r28c")
-    input_dir = out.resolve()
+    check_ndk_revision(ndk)
     ndk_prebuilt = (ndk / "toolchains/llvm/prebuilt/linux-x86_64").resolve()
     sysroot = (ndk_prebuilt / "sysroot").resolve()
     version = report["version"]
+    if not VERSION_RE.fullmatch(version):
+        raise SmokeError('Invalid package version')
+    mounts = []
+    digests = {}
+    for kind in ('llvm', 'ollvm') if 'ollvm' in kinds else ('llvm',):
+        root = f'{kind}-{version}'
+        asset = out / f'{root}-aarch64-linux-android.tar.xz'
+        digests[kind] = sha256_file(asset)
+        if digests[kind] != report[kind]['sha256']:
+            raise SmokeError(f'{kind}: checksum mismatch')
+        installed = extract_source(asset, work / 'install', root)
+        mounts += ['-v', f'{installed.resolve()}:/android-sdk/{kind}/{version}:ro']
 
     commands = [
-        f"mkdir -p \"$HOME/aide-smoke/android-sdk/llvm/{version}\" \"$HOME/aide-smoke/tmp\"",
-        f"tar -xJf /input/llvm-{version}-aarch64-linux-android.tar.xz --strip-components=1 -C \"$HOME/aide-smoke/android-sdk/llvm/{version}\"",
-        f"LLVM_HOME=\"$HOME/aide-smoke/android-sdk/llvm/{version}\"",
+        'test -x /system/bin/linker64',
+        'mkdir -p "$HOME/aide-smoke/tmp"',
+        f'LLVM_HOME=/android-sdk/llvm/{version}',
         "export PATH=\"$LLVM_HOME/bin:$PATH\"",
         "export TMPDIR=\"$HOME/aide-smoke/tmp\"",
         "\"$LLVM_HOME/bin/clang\" --version",
@@ -56,10 +68,7 @@ def smoke(out: Path, repository: Path, work: Path, image: str = "termux/termux-d
     if "llvm-bolt" in report.get("llvm_tools", []):
         commands.insert(10, "\"$LLVM_HOME/bin/llvm-bolt\" --version")
     if "ollvm" in kinds:
-        commands[0] = (f"mkdir -p \"$HOME/aide-smoke/android-sdk/llvm/{version}\" "
-                        f"\"$HOME/aide-smoke/android-sdk/ollvm/{version}\" \"$HOME/aide-smoke/tmp\"")
-        commands.insert(2, f"tar -xJf /input/ollvm-{version}-aarch64-linux-android.tar.xz --strip-components=1 -C \"$HOME/aide-smoke/android-sdk/ollvm/{version}\"")
-        commands.insert(4, f"OLLVM_HOME=\"$HOME/aide-smoke/android-sdk/ollvm/{version}\"")
+        commands.append(f'OLLVM_HOME=/android-sdk/ollvm/{version}')
         commands.extend([
             "LLVM_OBF_SCALAROPTIMIZERLATE_PASSES=flattening,bogus,substitution "
             "\"$OLLVM_HOME/bin/clang-ollvm\" --target=aarch64-linux-android28 --sysroot=/ndk/sysroot "
@@ -69,14 +78,14 @@ def smoke(out: Path, repository: Path, work: Path, image: str = "termux/termux-d
         ])
     command = [
         docker, "run", "--rm", "--platform", "linux/arm64", "--network", "none",
-        "-v", f"{input_dir}:/input:ro", "-v", f"{sysroot}:/ndk/sysroot:ro",
-        "-v", f"{ndk_prebuilt}:/ndk/prebuilt:ro", "-v", f"{repository.resolve()}:/source:ro",
+        *mounts, "-v", f"{sysroot}:/ndk/sysroot:ro",
+        "-v", f"{repository.resolve() / 'tools'}:/source/tools:ro",
         image, "sh", "-lc", "set -eu; " + "; ".join(commands),
     ]
     result = subprocess.run(command, text=True, capture_output=True, timeout=3600)
     record = {"image": image, "host_arch": platform.machine(), "command": command,
               "stdout": result.stdout, "stderr": result.stderr, "exit_status": result.returncode,
-              "llvm_version": report["version"], "kinds": list(kinds)}
+              "llvm_version": report["version"], "kinds": list(kinds), 'sha256': digests}
     (out / "smoke.json").write_text(json.dumps(record, indent=2) + "\n", "utf-8")
     print(result.stdout, end="")
     if result.stderr:
@@ -84,6 +93,6 @@ def smoke(out: Path, repository: Path, work: Path, image: str = "termux/termux-d
     if result.returncode:
         raise SmokeError(f"arm64 bionic smoke failed with exit status {result.returncode}")
     expected = "AIDE LLVM smoke passed"
-    if expected not in result.stdout:
+    if result.stdout.splitlines().count(expected) != len(digests):
         raise SmokeError(f"C executable did not print {expected!r}")
     return record

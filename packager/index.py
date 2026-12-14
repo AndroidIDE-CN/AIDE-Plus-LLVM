@@ -55,6 +55,8 @@ def packages(repository=None):
                 raise ValueError(f"{release['tag_name']} has no package SHA-256")
             with urllib.request.urlopen(sha_asset["browser_download_url"], timeout=30) as response:
                 sha256 = response.read().decode("ascii").split()[0]
+        if sha256 != package.get('sha256') or asset['size'] != package.get('size'):
+            raise ValueError(f"{release['tag_name']}: Release digest or size differs from manifest")
         source = manifest.get("source", {})
         build = manifest.get("build", {})
         if kind == "llvm":
@@ -66,7 +68,7 @@ def packages(repository=None):
             source_text = (f"eshard/obfuscator-llvm@{source.get('pluginCommit', '')[:12]} "
                            f"based on LLVM {version}")
             upstream = {"url": source.get("pluginSourceUrl", ""),
-                        "sha256": source.get("pluginSourceSha256", "")}
+                        "sha256": source.get("pluginSourceSha256", ""), "commit": source["pluginCommit"]}
             label = f"OLLVM {version} · LLVM pass plugin"
         result.append({
             "id": f"{kind}-{version}", "kind": kind, "version": version, "label": label,

@@ -27,15 +27,17 @@ def _symbols(tool: Path, path: Path, *, undefined: bool):
     result = set()
     for line in output.splitlines():
         fields = line.split()
-        if len(fields) < 8 or fields[6] != ("UND" if undefined else fields[6]):
+        if len(fields) < 8 or not fields[0].rstrip(':').isdigit():
             continue
-        if undefined and fields[6] != "UND":
+        if undefined and (fields[6] != "UND" or fields[4] == 'WEAK'):
             continue
         if not undefined and fields[6] in ("UND", "ABS"):
             continue
-        name = fields[7].split("@", 1)[0]
+        name = fields[7].replace('@@', '@')
         if name:
             result.add(name)
+            if not undefined and '@@' in fields[7]:
+                result.add(name.split('@')[0])
     return result
 
 
@@ -47,7 +49,7 @@ def _elf_info(readelf: Path, path: Path):
     program = _readelf(readelf, "-l", path)
     dynamic = _readelf(readelf, "-d", path)
     needed = re.findall(r"\(NEEDED\).*?\[([^]]+)\]", dynamic)
-    runpath = re.findall(r"\((?:RUNPATH|RPATH)\).*?\[([^]]*)\]", dynamic)
+    runpath = re.findall(r"\(RUNPATH\).*?\[([^]]*)\]", dynamic)
     interpreter = re.findall(r"Requesting program interpreter:\s*([^]]+)", program)
     return type_line, bool(interpreter), interpreter[0] if interpreter else "", needed, runpath
 
@@ -77,12 +79,15 @@ def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expec
                     elfs.append(path)
     if not elfs:
         raise VerifyError("package contains no ELF files")
-    library_files = [path for path in elfs if ".so" in path.name]
-    dependency_libraries = []
-    if dependency_root:
-        dependency_libraries = [path for path in dependency_root.rglob("*")
-                                if path.is_file() and not path.is_symlink() and ".so" in path.name]
-    package_libs = {path.name for path in (*library_files, *dependency_libraries)}
+    libraries = {}
+    for root in (package_root, dependency_root):
+        if not root:
+            continue
+        for entry in (root / 'lib').glob('*.so*'):
+            if not entry.is_file() or not entry.resolve().is_relative_to(root.resolve()):
+                raise VerifyError(f'broken shared library alias: {entry}')
+            libraries[entry.name] = entry.resolve()
+    package_libs = set(libraries)
     system = set(CONFIG["system_libraries"])
     api_dir = ndk_root / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/28"
     stubs = {name: api_dir / name for name in system if (api_dir / name).is_file()}
@@ -90,21 +95,20 @@ def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expec
     if missing_stubs:
         raise VerifyError("NDK API 28 sysroot is missing stubs: " + ", ".join(sorted(missing_stubs)))
     stub_symbols = {name: _symbols(readelf, path, undefined=False) for name, path in stubs.items()}
-    package_symbols = {path.name: _symbols(readelf, path, undefined=False) for path in library_files}
-    dependency_symbols = {path.name: _symbols(readelf, path, undefined=False) for path in dependency_libraries}
+    exports = {path: _symbols(readelf, path, undefined=False) for path in set(libraries.values())}
+    package_symbols = {name: exports[path] for name, path in libraries.items()}
     issues = []
     for path in elfs:
         type_line, has_interpreter, interpreter, needed, runpaths = _elf_info(readelf, path)
         relative = path.relative_to(package_root)
-        shared_library = ".so" in path.name or relative.parts[0] == "lib"
-        executable = not shared_library and (
-            relative.parts[0] in ("bin", "libexec") or bool(path.stat().st_mode & 0o111)
-        )
+        executable = relative.parts[0] in ('bin', 'libexec') or '.so' not in path.name
+        if 'DYN' not in type_line or not needed:
+            issues.append(f'{relative} is not a dynamically linked ELF')
         if executable:
             if "DYN" not in type_line or not has_interpreter or interpreter != "/system/bin/linker64":
                 issues.append(f"{path.relative_to(package_root)} is not a dynamic PIE for linker64")
-            if not runpaths:
-                issues.append(f"{path.relative_to(package_root)} has no RUNPATH")
+            if not path.stat().st_mode & 0o111:
+                issues.append(f'{relative} lacks execute permissions')
         elif has_interpreter:
             issues.append(f"shared library has PT_INTERP: {path.relative_to(package_root)}")
         unknown = [item for item in needed if item not in system and item not in package_libs]
@@ -112,11 +116,12 @@ def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expec
             issues.append(f"{path.relative_to(package_root)} needs unbundled libraries: {', '.join(unknown)}")
         if "libc++_shared.so" in needed:
             issues.append(f"{path.relative_to(package_root)} unexpectedly needs libc++_shared.so")
-        if any(item in package_libs for item in needed) and not runpaths:
-            issues.append(f"{path.relative_to(package_root)} has package dependencies but no RUNPATH")
+        expected = (f'$ORIGIN/../../../llvm/{expected_version}/lib' if expected_kind == 'ollvm'
+                    else '$ORIGIN/../lib')
+        if any(item in package_libs for item in needed) and runpaths != [expected]:
+            issues.append(f'{relative} needs RUNPATH {expected}, got {runpaths}')
         available = set().union(*(stub_symbols[name] for name in needed if name in stub_symbols))
         available.update(*(package_symbols[name] for name in needed if name in package_symbols))
-        available.update(*(dependency_symbols[name] for name in needed if name in dependency_symbols))
         unresolved = sorted(_symbols(readelf, path, undefined=True) - available)
         if unresolved:
             issues.append(f"{path.relative_to(package_root)} has imports absent from API 28/package libraries: "
@@ -125,8 +130,6 @@ def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expec
         raise VerifyError("\n".join(issues))
     if expected_kind == "llvm":
         tools = CONFIG["required_tools"]
-        if not (package_root / "bin/llvm-bolt").exists():
-            tools = [name for name in tools if name not in CONFIG["bolt_tools"]]
         if int(expected_version.split(".", 1)[0]) < CONFIG["full_tool_parity_major"]:
             tools = CONFIG["core_tools"]
         missing = [name for name in tools if not (package_root / "bin" / name).exists()]

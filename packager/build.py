@@ -106,9 +106,15 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
                      source_date_epoch: int, *, ollvm: bool = False, llvm_dir: Path | None = None,
                      tablegens: dict | None = None):
     toolchain = ndk / "build/cmake/android.toolchain.cmake"
-    flags = f"-ffile-prefix-map={source}=/src/llvm -fdebug-prefix-map={source}=/src/llvm"
+    flags = f"-g0 -ffile-prefix-map={source}=/src/llvm -ffile-prefix-map={build}=/build/llvm"
     env = os.environ.copy()
     env["SOURCE_DATE_EPOCH"] = str(source_date_epoch)
+    # Android CMake suppresses INSTALL_RPATH. Pass the literal $ORIGIN to LLD
+    # via a response file so neither Ninja nor the shell expands it.
+    build.mkdir(parents=True, exist_ok=True)
+    runpath = f"$ORIGIN/../../../llvm/{version}/lib" if ollvm else "$ORIGIN/../lib"
+    linker_options = build / 'android-runpath.rsp'
+    linker_options.write_text(f'--enable-new-dtags -rpath {runpath}\n', 'ascii')
     if not ollvm:
         projects = ["clang", "clang-tools-extra", "lld"]
         for optional in ("bolt", "polly"):
@@ -153,6 +159,8 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
         ]
     command.extend(['-DANDROID_ABI=arm64-v8a', '-DANDROID_STL=c++_static',
                     '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_SKIP_RPATH=OFF'])
+    command.extend(f'-DCMAKE_{kind}_LINKER_FLAGS=-Wl,@"{linker_options}"'
+                   for kind in ('EXE', 'SHARED', 'MODULE'))
     _run(command, env=env)
     return env
 
@@ -204,7 +212,11 @@ def _install_ndk_builtins(prefix: Path, ndk_root: Path, major: str):
     destination = resource / "lib/linux/libclang_rt.builtins-aarch64-android.a"
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(runtime, destination)
-    return {"source": runtime.relative_to(ndk_root).as_posix(), "destination": destination.relative_to(prefix).as_posix()}
+    unwind = runtime.parent / 'aarch64/libunwind.a'
+    (destination.parent / 'aarch64').mkdir(exist_ok=True)
+    shutil.copyfile(unwind, destination.parent / 'aarch64/libunwind.a')
+    return {"source": runtime.relative_to(ndk_root).as_posix(), "destination": destination.relative_to(prefix).as_posix(),
+            "unwind": unwind.relative_to(ndk_root).as_posix()}
 
 
 def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
@@ -230,7 +242,7 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
           str(max(2, min(os.cpu_count() or 2, 8)))], env=env)
     if not (llvm_prefix / 'bin/ld').exists():
         (llvm_prefix / 'bin/ld').symlink_to('ld.lld')
-    for name in ('llvm', 'clang', 'clang-tools-extra', 'lld', 'bolt', 'polly', 'compiler-rt'):
+    for name in ('llvm', 'clang', 'clang-tools-extra', 'lld', 'bolt', 'polly', 'compiler-rt', 'libunwind', 'libcxx', 'libcxxabi'):
         license_file = source / name / 'LICENSE.TXT'
         if license_file.is_file():
             shutil.copyfile(license_file, llvm_prefix / f'LICENSE-{name}.TXT')
@@ -297,7 +309,8 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
     anchor = "add_library(LLVMObfuscator SHARED Plugin.cpp)"
     if anchor not in text:
         raise BuildError("OLLVM upstream CMakeLists.txt no longer has the expected plugin target")
-    text = text.replace(anchor, anchor + "\ntarget_link_libraries(LLVMObfuscator PRIVATE LLVM)\n"
+    text = text.replace(anchor, anchor + "\ntarget_compile_features(LLVMObfuscator PRIVATE cxx_std_20)\n"
+                        "target_link_libraries(LLVMObfuscator PRIVATE LLVM)\n"
                         "install(TARGETS LLVMObfuscator LIBRARY DESTINATION lib)", 1)
     cmake_lists.write_text(text, "utf-8")
     ollvm_root_name = f"ollvm-{version}"

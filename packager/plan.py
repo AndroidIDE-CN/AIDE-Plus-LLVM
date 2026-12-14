@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -23,7 +24,8 @@ def _published_tags(repository):
     for page in range(1, 6):
         items = api(f"repos/{repository}/releases?per_page=100&page={page}")
         for item in items:
-            existing.add(item.get("tag_name", ""))
+            if not item.get('draft'):
+                existing.add(item.get("tag_name", ""))
         if len(items) < 100:
             break
     return existing
@@ -44,7 +46,7 @@ def _failed_on_same_commit(repository, version, commit_sha):
                         any(marker in name.lower() for marker in ("package", "bionic-smoke", "publish")):
                     return True
     except Exception as error:
-        print(f"warning: could not check previous failed builds: {error}")
+        print(f"warning: could not check previous failed builds: {error}", file=sys.stderr)
     return False
 
 
@@ -71,8 +73,7 @@ def _published_ollvm_commit(repository, version):
             manifest = json.load(response)
         return manifest.get("source", {}).get("pluginCommit", "")
     except Exception as error:
-        print(f"warning: could not inspect existing OLLVM manifest for {version}: {error}")
-        return ""
+        raise RuntimeError(f"cannot confirm current OLLVM source for {version}: {error}") from error
 
 
 def plan(kind="all", version="", limit=2, repository="", commit_sha="", force=False):
@@ -90,6 +91,8 @@ def plan(kind="all", version="", limit=2, repository="", commit_sha="", force=Fa
             wanted_kinds = ("llvm",)
         missing = [package_kind for package_kind in wanted_kinds
                    if force or f"{package_kind}-{version}" not in published]
+        if kind == 'ollvm' and f'llvm-{version}' not in published:
+            raise ValueError('Publish the matching LLVM first or select all')
         return [{"version": version, "kinds": missing}] if missing else []
     versions, recent = _latest_stable_versions()
     if not versions:
@@ -125,15 +128,17 @@ def plan(kind="all", version="", limit=2, repository="", commit_sha="", force=Fa
     by_version = {}
     for item in candidates:
         by_version.setdefault(item["version"], set()).update(item["kinds"])
-    if "ollvm" in wanted_kinds:
+    if "ollvm" in wanted_kinds and _version_key(latest_version)[0] >= minimum_ollvm:
         current_plugin = api(f"repos/{CONFIG['ollvm']['repository']}/commits/{CONFIG['ollvm']['branch']}")["sha"]
         if force or f"ollvm-{latest_version}" not in published or \
                 _published_ollvm_commit(repository, latest_version) != current_plugin:
             by_version.setdefault(latest_version, set()).add("ollvm")
+    if kind == 'ollvm' and f'llvm-{latest_version}' not in published:
+        by_version.pop(latest_version, None)
     candidates = [{"version": value, "kinds": sorted(missing)} for value, missing in by_version.items()]
     candidates = sorted(candidates, key=lambda item: _version_key(item["version"]), reverse=True)
     if commit_sha:
         candidates = [item for item in candidates
                       if not _failed_on_same_commit(repository, item["version"], commit_sha)]
-    return candidates[:max(1, int(limit))]
+    return candidates[:min(2, max(1, int(limit)))]
 

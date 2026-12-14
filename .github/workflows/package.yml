@@ -38,7 +38,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y ninja-build
+          sudo apt-get install -y ninja-build python3-venv
           python3 -m venv "$RUNNER_TEMP/cmake-tools"
           "$RUNNER_TEMP/cmake-tools/bin/pip" install 'cmake==3.31.6'
           export PATH="$RUNNER_TEMP/cmake-tools/bin:$PATH"
@@ -129,10 +129,11 @@ jobs:
         with:
           name: packages-${{ inputs.version }}
           path: out
-      - name: Install Docker client
+      - name: Check the native arm64 bionic runtime
         run: |
           docker version
           uname -m
+          docker run --rm --network none --platform linux/arm64 termux/termux-docker:aarch64 sh -c 'test -x /system/bin/linker64 && uname -m'
       - name: Run tools in Termux bionic and link a native executable
         run: python3 -m packager smoke --kinds "$PACKAGE_KINDS" --out out --work .work-smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

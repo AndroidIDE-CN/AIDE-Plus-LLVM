@@ -36,7 +36,7 @@ class VerifyTests(unittest.TestCase):
                 if args[0] == "-l":
                     return "Program Headers:\n"
                 if args[0] == "-d":
-                    return "Dynamic section at offset 0 contains 0 entries:\n"
+                    return "0x0000000000000001 (NEEDED) Shared library: [libc.so]\n"
                 if args[0] == "--dyn-syms":
                     return "Symbol table '.dynsym' contains 0 entries:\n"
                 raise AssertionError(args)
@@ -45,6 +45,16 @@ class VerifyTests(unittest.TestCase):
                 result = verify.verify_package(package, ndk, "ollvm", "23.1.7")
             self.assertEqual(result["result"], "passed")
             self.assertEqual(result["elf_count"], 1)
+
+    def test_import_versions_are_not_discarded(self):
+        table = '''
+  1: 00000 0 FUNC GLOBAL DEFAULT UND puts@LIBC (2)
+  2: 00000 0 FUNC WEAK DEFAULT UND optional
+  3: 00001 0 FUNC GLOBAL DEFAULT 12 puts@@LIBC
+'''
+        with patch.object(verify, '_readelf', return_value=table):
+            self.assertEqual(verify._symbols(None, None, undefined=True), {'puts@LIBC'})
+            self.assertEqual(verify._symbols(None, None, undefined=False), {'puts', 'puts@LIBC'})
 
 
 if __name__ == "__main__":

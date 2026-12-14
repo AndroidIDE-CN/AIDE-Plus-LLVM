@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+[[ "${GITHUB_REPOSITORY:-}" == AndroidIDE-CN/AIDE-Plus-LLVM && "${GITHUB_REF:-}" == refs/heads/main ]]
 
 out=${1:?artifact directory required}
 version=${2:?LLVM version required}
@@ -16,6 +17,7 @@ for kind in ${kinds//,/ }; do
   notes="$out/$kind-$version-release-notes.md"
   python3 - "$kind" "$version" "$out/build.json" "$out/smoke.json" "$notes" <<'PY'
 import json
+import os
 import pathlib
 import sys
 
@@ -24,6 +26,17 @@ build = json.loads(pathlib.Path(build_path).read_text("utf-8"))
 smoke = json.loads(pathlib.Path(smoke_path).read_text("utf-8"))
 source = build["source"] if kind == "llvm" else build["plugin"]
 package = build[kind]
+out = pathlib.Path(build_path).parent
+manifest = json.loads((out / f'{kind}-{version}.json').read_text())
+asset = f'{kind}-{version}-aarch64-linux-android.tar.xz'
+expected = {'kind': kind, 'version': version, 'asset': asset, 'archiveRoot': f'{kind}-{version}',
+            'size': (out / asset).stat().st_size, 'sha256': smoke['sha256'][kind], 'minApi': 28}
+if (smoke['exit_status'] != 0 or smoke['llvm_version'] != version or kind not in smoke['kinds']
+        or build['version'] != version or build['build']['packager'] != os.environ['GITHUB_SHA']
+        or manifest['build'] != build['build'] or package['sha256'] != expected['sha256']
+        or not expected.items() <= manifest['package'].items()
+        or (out / (asset + '.sha256')).read_text().split() != [expected['sha256'], asset]):
+    raise SystemExit('Build, smoke and Release inputs do not agree')
 upstream = source.get("url", source.get("release_url", ""))
 commit = source.get("commit", source.get("pluginCommit", ""))
 lines = [
@@ -34,12 +47,14 @@ lines = [
     f"- SHA-256: `{package['sha256']}`",
     f"- Size: {package['size']} bytes; expanded: {package['expanded_size']} bytes",
     f"- Source: {upstream}",
+    f"- Source SHA-256: `{source.get('sourceSha256') or source.get('sha256')}`",
+    f"- Actions: https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
     f"- Source commit/tag: `{commit or source.get('tag', '')}`",
     f"- Packager commit/date: `{build['build']['packager']}` / {build['build']['date']}",
     f"- Arm64 Termux/bionic smoke: exit {smoke['exit_status']}",
 ]
 if kind == "ollvm":
-    lines += ["- Requires matching `llvm-" + version + "` under `android-sdk/llvm/" + version + "."]
+    lines += [f"- Requires matching `llvm-{version}` under `android-sdk/llvm/{version}`."]
 pathlib.Path(notes_path).write_text("\n".join(lines) + "\n", "utf-8")
 PY
   if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -51,7 +66,7 @@ PY
     fi
   else
     gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$kind $version for Android arm64" \
-      --notes-file "$notes" --draft
+      --notes-file "$notes" --draft --target "$GITHUB_SHA"
     gh release upload "$tag" "$asset" "$checksum" "$manifest" --repo "$GITHUB_REPOSITORY"
     gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
   fi
