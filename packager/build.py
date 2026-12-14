@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -38,6 +39,40 @@ def _fetch_ollvm(work: Path):
     source = extract_source_tarball(archive, work / "sources" / "ollvm", f"{repository.split('/')[1]}-{commit}")
     return source, {"repository": repository, "branch": branch, "commit": commit,
                     "url": archive_url, "sha256": data["sha256"], "size": data["size"]}
+
+
+def _prepare_ollvm_source(source: Path, ndk_root: Path):
+    """Patch only build integration; string IR generation must run on the host."""
+    cmake_lists = source / "CMakeLists.txt"
+    text = cmake_lists.read_text("utf-8")
+    anchor = "add_library(LLVMObfuscator SHARED Plugin.cpp)"
+    addition = (anchor + "\ntarget_compile_features(LLVMObfuscator PRIVATE cxx_std_20)\n"
+                "target_link_libraries(LLVMObfuscator PRIVATE LLVM)\n"
+                "install(TARGETS LLVMObfuscator LIBRARY DESTINATION lib)")
+    if "target_link_libraries(LLVMObfuscator PRIVATE LLVM)" not in text and anchor in text:
+        cmake_lists.write_text(text.replace(anchor, addition, 1), "utf-8")
+    elif "target_link_libraries(LLVMObfuscator PRIVATE LLVM)" not in text:
+        raise BuildError("OLLVM upstream CMakeLists.txt no longer has the expected plugin target")
+
+    string_cmake = source / "string/CMakeLists.txt"
+    text = string_cmake.read_text("utf-8")
+    target_clang = 'set(CLANG "${LLVM_TOOLS_BINARY_DIR}/clang")'
+    host_clang = ndk_root / "toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+    sysroot = ndk_root / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    if not host_clang.is_file() or not sysroot.is_dir():
+        raise BuildError("verified NDK is missing its Linux host clang or Android sysroot")
+    wrapper = source / ".aide-host-clang"
+    wrapper.write_text(
+        "#!/usr/bin/env bash\nset -eu\nexec " + shlex.quote(str(host_clang))
+        + " --target=aarch64-linux-android28 --sysroot=" + shlex.quote(str(sysroot))
+        + ' "$@"\n', "utf-8")
+    wrapper.chmod(0o755)
+    replacement = f'set(CLANG "{wrapper}")'
+    if target_clang in text:
+        text = text.replace(target_clang, replacement, 1)
+        string_cmake.write_text(text, "utf-8")
+    elif replacement not in text:
+        raise BuildError("OLLVM string pass CMakeLists.txt no longer has the expected clang generator")
 
 
 def extract_source_tarball(archive: Path, destination: Path, root: str):
@@ -353,15 +388,7 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
 
     ollvm_source, ollvm_meta = _fetch_ollvm(work)
     # This local build-only change links the standalone pass against the matching LLVM dylib.
-    cmake_lists = ollvm_source / "CMakeLists.txt"
-    text = cmake_lists.read_text("utf-8")
-    anchor = "add_library(LLVMObfuscator SHARED Plugin.cpp)"
-    if anchor not in text:
-        raise BuildError("OLLVM upstream CMakeLists.txt no longer has the expected plugin target")
-    text = text.replace(anchor, anchor + "\ntarget_compile_features(LLVMObfuscator PRIVATE cxx_std_20)\n"
-                        "target_link_libraries(LLVMObfuscator PRIVATE LLVM)\n"
-                        "install(TARGETS LLVMObfuscator LIBRARY DESTINATION lib)", 1)
-    cmake_lists.write_text(text, "utf-8")
+    _prepare_ollvm_source(ollvm_source, ndk_root)
     ollvm_root_name = f"ollvm-{version}"
     ollvm_prefix = out / "stage/ollvm" / ollvm_root_name
     ollvm_build = work / "build/ollvm"

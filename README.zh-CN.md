@@ -28,7 +28,7 @@ Homu 的 `lib/` 包含 `lib/clang/21/include/` 的编译器内建头文件及 `l
 
 官方 [obfuscator-llvm/obfuscator](https://github.com/obfuscator-llvm/obfuscator) 停留在 LLVM 4.0，不能作为现代 LLVM 包的直接基础。候选分支、pass、构建方式和许可证比较见[评估记录](docs/ollvm-evaluation.md)。本仓库选择 **eshard/obfuscator-llvm**：该分支在 2026 年仍提交 LLVM 23 兼容修复，已有独立 LLVM pass plugin 构建方式，包含控制流平坦化、虚假控制流、指令替换、基本块分割和字符串加密；`LICENSE-OBFUSCATOR.TXT` 明确为 UIUC/NCSA 宽松许可证，可随 LLVM 的 Apache-2.0 WITH LLVM-exception 组件一并分发。它没有正式 Release，因此包版本跟随匹配的 LLVM 版本，标签为 `ollvm-X.Y.Z`。
 
-OLLVM 当前要求 LLVM 23 或更新版本，首发只为上游最新稳定 LLVM 构建；每日任务比较 EShard 当前 commit 与该版本已发布 manifest，只有插件来源变化时才重打相同标签。OLLVM 包只放插件和 `clang-ollvm` / `clang++-ollvm` 包装器；不重复打包整套 Clang。包装器调用同版本 `android-sdk/llvm/X.Y.Z/bin/clang`，因此安装前需有同版本 LLVM 包。构建时只对上游插件 CMake 增加 `LLVM` 共享库链接和安装规则，并为插件设置相对 SDK 的 RUNPATH；pass 实现未改动。Android NDK 仍负责目标 sysroot、Android ABI 与 API。
+OLLVM 当前要求 LLVM 23 或更新版本，首发只为上游最新稳定 LLVM 构建；每日任务比较 EShard 当前 commit 与该版本已发布 manifest，只有插件来源变化时才重打相同标签。OLLVM 包只放插件和 `clang-ollvm` / `clang++-ollvm` 包装器；不重复打包整套 Clang。包装器调用同版本 `android-sdk/llvm/X.Y.Z/bin/clang`，因此安装前需有同版本 LLVM 包。构建时只对上游插件 CMake 增加 `LLVM` 共享库链接和安装规则，并为插件设置相对 SDK 的 RUNPATH；pass 实现未改动。Android NDK 仍负责目标 sysroot、Android ABI 与 API。EShard 字符串 pass 在构建期会生成目标架构 IR 头文件，打包器使用已核验的 NDK Linux 宿主 `clang` 完成该生成步骤，避免在 Ubuntu runner 上执行 Android 目标 ELF。
 
 ## 用 NDK / CMake
 
@@ -72,6 +72,7 @@ cmake -S . -B build-obfuscated \
 - Android NDK r28c 只作为构建工具，不放入成品。下载大小、官方 `repository2-3.xml` SHA-1 和 `source.properties` 中的 `Pkg.Revision` 都会核验。
 - Android arm64 的 `compiler-rt` builtins 从该 NDK 携带到 `lib/clang/<主版本>/lib/linux`，让独立 Clang 驱动能完成 Android 链接；完整 NDK 仍由 AIDE+ 配置的 CMake toolchain 提供 sysroot 和启动对象。NDK NOTICE 随包保留。
 - Android 目标 LLVM 交叉编译前会用 Linux 宿主构建原生 `llvm-tblgen` 与 `clang-tblgen`，再将这两个宿主程序传给 Android 目标构建。
+- OLLVM 构建期的字符串 IR 生成同样使用已核验的 NDK Linux 宿主 `clang`；最终插件仍是 Android arm64 共享库，未修改上游 pass 实现。
 - OLLVM 目前没有正式二进制 Release：构建以 GitHub `main` 当前完整 commit SHA 下载源码，记录源码包 SHA-256 与 commit；同一 LLVM 版本上游插件 commit 变化时，计划器发现来源变化后可重打该版本。
 - 发布前逐个检查 ELF 为 AArch64、动态 PIE、解释器 `/system/bin/linker64`；`DT_NEEDED` 仅允许系统 bionic 库或包内库，且导入符号必须存在于 NDK API 28 stub 或本包库。拒绝 `libc++_shared.so`，C++ 运行库静态链接。
 - `.tar.xz` 只有一个顶层目录；路径排序、uid/gid、权限和 mtime 固定。SHA-256、资产大小与展开大小进入 `index.json`，单个资产限制为 2 GiB。
