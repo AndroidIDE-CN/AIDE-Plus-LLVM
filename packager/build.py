@@ -265,9 +265,15 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         raise BuildError("kinds must include llvm and/or ollvm")
     if "ollvm" in kinds and int(version.split(".", 1)[0]) < CONFIG["ollvm"]["minimum_llvm_major"]:
         raise BuildError(f"eshard/obfuscator-llvm requires LLVM {CONFIG['ollvm']['minimum_llvm_major']} or newer")
-    release = llvm_release(version)
+    release = llvm_release(version, require_source=False)
     source_archive, source_digest = fetch_llvm_source(release, work)
-    source = extract_source(source_archive, work / "sources", f"llvm-project-{version}.src")
+    if source_archive.is_dir():
+        source = source_archive
+    else:
+        expected_root = f"llvm-project-{version}"
+        if version != "9.0.1":
+            expected_root += ".src"
+        source = extract_source(source_archive, work / "sources", expected_root)
     ndk_archive, ndk_digest = fetch_ndk(work)
     ndk_root = extract_ndk(ndk_archive, work / "ndk", "android-ndk-r28c")
     check_ndk_revision(ndk_root)
@@ -290,11 +296,12 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
     bundled_runtime = _install_ndk_builtins(llvm_prefix, ndk_root, version.split(".", 1)[0])
     llvm_manifest_source = {
         "repository": CONFIG["upstream"], "tag": release["tag"], "url": release["release_url"],
-        "sourceUrl": release["source_url"], "sourceSha256": source_digest["sha256"],
+        "sourceUrl": release.get("source_url") or release["release_url"], "sourceSha256": source_digest["sha256"],
         "signer": source_digest["signer"], "publishedAt": release["published_at"],
         "bootstrapNdk": CONFIG["ndk"]["revision"], "bootstrapNdkSha1": ndk_digest["sha1"],
         "omittedTools": omitted_tools["tools"], "omittedPaths": omitted_tools["paths"],
         "bundledCompilerRt": bundled_runtime,
+        "sourceComponents": source_digest.get("components", []),
     }
     build_meta = {"packager": os.environ.get("GITHUB_SHA", "local"),
                   "date": dt.datetime.now(dt.timezone.utc).date().isoformat()}

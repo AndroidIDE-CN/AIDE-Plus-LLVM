@@ -10,7 +10,7 @@
 | `llvm` | [llvm/llvm-project](https://github.com/llvm/llvm-project) 官方 `llvmorg-X.Y.Z` 源码发布 | `llvm-X.Y.Z` | `android-sdk/llvm/X.Y.Z` |
 | `ollvm` | [eshard/obfuscator-llvm](https://github.com/eshard/obfuscator-llvm)，基于相同版本 LLVM | `ollvm-X.Y.Z` | `android-sdk/ollvm/X.Y.Z`，需要同版本的 `llvm` |
 
-`X.Y.Z` 是上游 LLVM 版本，不加本仓库修订号。LLVM 官方 2026-12-14 的最新正式版为 **23.1.7**。首批跟进 AIDE+ 现有 Clang 8、9、11、12、14、17、18、19、21 的每个大版本最新补丁版，再加 LLVM 22 与 23。Clang 8、9、11、12 将在现代构建环境中实际尝试；只有观察到不可修复的兼容问题后，才会记录失败原因并跳过。
+`X.Y.Z` 是上游 LLVM 版本，不加本仓库修订号。LLVM 官方 2026-12-14 的最新正式版为 **23.1.7**。首批跟进 AIDE+ 现有 Clang 8、9、11、12、14、17、18、19、21 的每个大版本最新补丁版，再加 LLVM 22 与 23。LLVM 8.0.1 已在 WSL 现代 C++11 工具链中实际验证失败（旧版 Microsoft demangler 依赖已移除的传递头文件），因此自动回填记录原因并跳过；LLVM 9、11、12 等仍按实际 Actions 结果决定。
 
 ## 包内工具
 
@@ -68,6 +68,7 @@ cmake -S . -B build-obfuscated \
 ## 来源与校验
 
 - LLVM 输入是 GitHub 上游发布页中的 `llvm-project-X.Y.Z.src.tar.xz`，必须与官方发布记录的 SHA-256 相同；上游提供 `.sig` 时还用 LLVM Release Keys 验证 GPG 签名，并限制签名密钥的完整指纹。源标签与发布页、签名者、校验值写入包内 `aide-package.json` 和 Release 说明。
+- LLVM 8.0.1 是旧式分组件发布，打包前分别验证 `llvm`、`cfe`、`clang-tools-extra`、`lld`、`polly` 的 `.sig` 后再组合；LLVM 9.0.1 官方整包名为 `llvm-project-9.0.1.tar.xz`，归档根目录为 `llvm-project-9.0.1`。用于它们的 LLVM Release Key 历史密钥只在其签名创建时间落于该密钥有效期内时接受，当前正式版的密钥仍要求在常规允许列表中。
 - Android NDK r28c 只作为构建工具，不放入成品。下载大小、官方 `repository2-3.xml` SHA-1 和 `source.properties` 中的 `Pkg.Revision` 都会核验。
 - Android arm64 的 `compiler-rt` builtins 从该 NDK 携带到 `lib/clang/<主版本>/lib/linux`，让独立 Clang 驱动能完成 Android 链接；完整 NDK 仍由 AIDE+ 配置的 CMake toolchain 提供 sysroot 和启动对象。NDK NOTICE 随包保留。
 - Android 目标 LLVM 交叉编译前会用 Linux 宿主构建原生 `llvm-tblgen` 与 `clang-tblgen`，再将这两个宿主程序传给 Android 目标构建。

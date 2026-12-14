@@ -1,5 +1,5 @@
 [
-  {"version": "8.0.1", "from": "r20b / Clang 8"},
+  {"version": "8.0.1", "from": "r20b / Clang 8", "skipAutomatic": true, "reason": "LLVM 8.0.1 fails the modern host C++11 build in MicrosoftDemangleNodes.h (missing transitive standard headers and incompatible declarations); verified in WSL with CMake/Ninja."},
   {"version": "9.0.1", "from": "r21e / Clang 9"},
   {"version": "11.1.0", "from": "r22b / Clang 11"},
   {"version": "12.0.1", "from": "r23c / Clang 12"},

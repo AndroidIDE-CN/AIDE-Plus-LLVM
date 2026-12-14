@@ -9,7 +9,7 @@ Builds official LLVM/Clang tools and an OLLVM pass for arm64 Android (API 28+). 
 | `llvm` | Official `llvmorg-X.Y.Z` source releases from [llvm/llvm-project](https://github.com/llvm/llvm-project) | `llvm-X.Y.Z` | `android-sdk/llvm/X.Y.Z` |
 | `ollvm` | [eshard/obfuscator-llvm](https://github.com/eshard/obfuscator-llvm), built against the same LLVM version | `ollvm-X.Y.Z` | `android-sdk/ollvm/X.Y.Z`, with matching `llvm` installed |
 
-`X.Y.Z` is the upstream LLVM version, with no local revision suffix. On 2026-12-14 the latest stable LLVM release is **23.1.7**. The first batch covers the latest patch releases for the Clang 8, 9, 11, 12, 14, 17, 18, 19, and 21 versions already listed by AIDE+, plus LLVM 22 and 23. LLVM 8, 9, 11, and 12 will be attempted with the current build environment; only a failure confirmed by an actual build will be documented as a skipped version.
+`X.Y.Z` is the upstream LLVM version, with no local revision suffix. On 2026-12-14 the latest stable LLVM release is **23.1.7**. The first batch covers the latest patch releases for the Clang 8, 9, 11, 12, 14, 17, 18, 19, and 21 versions already listed by AIDE+, plus LLVM 22 and 23. LLVM 8.0.1 was actually tested with the modern C++11 host toolchain and fails in the old Microsoft demangler because it relies on transitive standard headers that are no longer included; the automatic backfill records that reason and skips it. LLVM 9, 11, and 12 remain subject to their own build results.
 
 ## Included tools
 
@@ -67,6 +67,7 @@ Obfuscation increases build time and runtime overhead. Select passes for the cod
 ## Sources and verification
 
 - LLVM input is the official `llvm-project-X.Y.Z.src.tar.xz` release asset. Its SHA-256 must match the upstream release record. When upstream publishes `.sig`, GPG verifies it with LLVM Release Keys and an allowlist of full key fingerprints. The source tag, release page, signer, and checksums are stored in `aide-package.json` and the Release notes.
+- LLVM 8.0.1 uses the legacy signed component layout; the `llvm`, `cfe`, `clang-tools-extra`, `lld`, and `polly` component signatures are verified before assembly. LLVM 9.0.1's official combined asset is named `llvm-project-9.0.1.tar.xz` and has root `llvm-project-9.0.1`. The historical LLVM Release Key is accepted only for signatures created within that key's validity period; current releases still require the normal signer allowlist.
 - Android NDK r28c is only a build dependency and is not shipped. The download size, SHA-1 published by Google's official `repository2-3.xml`, and `Pkg.Revision` in `source.properties` are checked.
 - The NDK's Android arm64 `compiler-rt` builtins are copied into `lib/clang/<major>/lib/linux` so the standalone Clang driver can link Android programs. The NDK remains a separate CMake toolchain dependency for its sysroot and startup objects. Its NOTICE is included in the archive.
 - Native Linux `llvm-tblgen` and `clang-tblgen` are built first and passed to the Android cross build, where target binaries cannot run during compilation.

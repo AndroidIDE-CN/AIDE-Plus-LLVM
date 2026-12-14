@@ -38,7 +38,7 @@ def api(path: str):
         return json.load(response)
 
 
-def llvm_release(version: str):
+def llvm_release(version: str, *, require_source: bool = True):
     if not VERSION_RE.fullmatch(version):
         raise UpstreamError(f"invalid LLVM version: {version}")
     tag = "llvmorg-" + version
@@ -50,9 +50,28 @@ def llvm_release(version: str):
         raise
     if release.get("draft") or release.get("prerelease") or release.get("tag_name") != tag:
         raise UpstreamError(f"{tag} is not a stable official release")
-    asset_name = f"llvm-project-{version}.src.tar.xz"
     assets = {item["name"]: item for item in release.get("assets", [])}
+    project_name = f"llvm-project-{version}.src.tar.xz"
+    legacy_names = {
+        "8.0.1": "llvm-8.0.1.src.tar.xz",
+        "9.0.1": "llvm-project-9.0.1.tar.xz",
+    }
+    asset_name = legacy_names.get(version, project_name)
     source = assets.get(asset_name)
+    if version == "8.0.1":
+        parts = []
+        for name in (asset_name, "cfe-8.0.1.src.tar.xz", "clang-tools-extra-8.0.1.src.tar.xz",
+                     "lld-8.0.1.src.tar.xz", "polly-8.0.1.src.tar.xz"):
+            if not assets.get(name) or not assets.get(name + ".sig"):
+                raise UpstreamError(f"{tag} is missing its signed official source component {name}")
+        if require_source:
+            raise UpstreamError(f"{tag} publishes signed component archives, not {project_name}")
+        return {"version": version, "tag": tag, "published_at": release["published_at"],
+                "release_url": release["html_url"], "source_url": "", "source_name": "",
+                "source_size": 0, "source_sha256": "", "signature_url": "", "parts": [
+                    (assets[name], assets[name + ".sig"]) for name in
+                    (asset_name, "cfe-8.0.1.src.tar.xz", "clang-tools-extra-8.0.1.src.tar.xz",
+                     "lld-8.0.1.src.tar.xz", "polly-8.0.1.src.tar.xz")]}
     if not source:
         raise UpstreamError(f"{tag} has no official source archive {asset_name}")
     signature = assets.get(asset_name + ".sig")
@@ -66,9 +85,11 @@ def llvm_release(version: str):
         "published_at": release["published_at"],
         "release_url": release["html_url"],
         "source_url": source["browser_download_url"],
+        "source_name": asset_name,
         "source_size": int(source["size"]),
         "source_sha256": digest,
         "signature_url": signature["browser_download_url"] if signature else "",
+        "parts": [],
     }
 
 
@@ -143,7 +164,15 @@ def _verify_signature(source: Path, signature: Path, work: Path):
             fields = line.split()
             fingerprints.extend((fields[2], fields[-1]))
     approved = set(CONFIG["llvm_signing_keys"])
-    signer = next((value for value in fingerprints if value in approved), None)
+    signature_time = 0
+    for line in verified.stdout.splitlines():
+        if line.startswith("[GNUPG:] VALIDSIG "):
+            fields = line.split()
+            if len(fields) > 4 and fields[4].isdigit():
+                signature_time = int(fields[4])
+    signer = next((value for value in fingerprints if value in approved or (
+        value == CONFIG["historical_llvm_signing_key"] and
+        CONFIG["historical_llvm_signing_key_not_after"] > signature_time)), None)
     if not signer:
         raise UpstreamError("LLVM source is signed, but signer fingerprint is not allowlisted: "
                             + (", ".join(fingerprints) or "no VALIDSIG"))
@@ -151,7 +180,34 @@ def _verify_signature(source: Path, signature: Path, work: Path):
 
 
 def fetch_llvm_source(release: dict, work: Path):
-    name = f"llvm-project-{release['version']}.src.tar.xz"
+    if release.get("parts"):
+        verified_parts = []
+        for asset, signature_asset in release["parts"]:
+            name = asset["name"]
+            source = work / "downloads" / name
+            digest = _download(asset["browser_download_url"], source, int(asset["size"]))
+            signature = source.with_suffix(source.suffix + ".sig")
+            _download(signature_asset["browser_download_url"], signature, int(signature_asset["size"]))
+            signer = _verify_signature(source, signature, work)
+            verified_parts.append({"name": name, "path": source, **digest, "signer": signer})
+        from .archive import extract_source
+        combined = work / "sources/llvm-project-8.0.1.src"
+        mapping = {"llvm-8.0.1.src.tar.xz": "llvm", "cfe-8.0.1.src.tar.xz": "clang",
+                   "clang-tools-extra-8.0.1.src.tar.xz": "clang-tools-extra",
+                   "lld-8.0.1.src.tar.xz": "lld", "polly-8.0.1.src.tar.xz": "polly"}
+        for item in verified_parts:
+            root = item["name"][:-7]
+            extracted = extract_source(item["path"], work / "sources/llvm8-parts" / mapping[item["name"]], root)
+            destination = combined / mapping[item["name"]]
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(extracted, destination, dirs_exist_ok=True, symlinks=True)
+        component_manifest = [{k: v for k, v in item.items() if k != "path"} for item in verified_parts]
+        import hashlib
+        canonical = json.dumps(component_manifest, sort_keys=True, separators=(",", ":")).encode()
+        return combined, {"size": sum(item["size"] for item in verified_parts),
+                          "sha1": "", "sha256": hashlib.sha256(canonical).hexdigest(),
+                          "signer": CONFIG["historical_llvm_signing_key"], "components": component_manifest}
+    name = release.get("source_name") or f"llvm-project-{release['version']}.src.tar.xz"
     source = work / "downloads" / name
     result = _download(release["source_url"], source, release["source_size"], release["source_sha256"])
     signer = ""
@@ -162,6 +218,10 @@ def fetch_llvm_source(release: dict, work: Path):
         signature.unlink()
     elif not release.get("source_sha256"):
         raise UpstreamError(f"{name} has no SHA-256 verification value")
+    if release["version"] == "9.0.1":
+        from .archive import extract_source
+        source = extract_source(work / "downloads" / name, work / "sources",
+                                f"llvm-project-{release['version']}")
     return source, {**result, "signer": signer}
 
 

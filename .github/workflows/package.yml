@@ -48,9 +48,13 @@ jobs:
           from packager.build import _build_host_tablegens, extract_source, fetch_llvm_source, llvm_release
           work = Path('.work').resolve()
           version = os.environ['LLVM_VERSION']
-          archive, digest = fetch_llvm_source(llvm_release(version), work)
+          archive, digest = fetch_llvm_source(llvm_release(version, require_source=False), work)
           print(digest)
-          src = extract_source(archive, work / 'sources', f'llvm-project-{version}.src')
+          if archive.is_dir():
+              src = archive
+          else:
+              source_root = f'llvm-project-{version}' + ('' if version == '9.0.1' else '.src')
+              src = extract_source(archive, work / 'sources', source_root)
           _build_host_tablegens(src, work)
           PY
           tar -C .work/build/host-tablegen/bin -czf native.tar.gz $(cd .work/build/host-tablegen/bin && printf '%s ' *tblgen)

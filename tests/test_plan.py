@@ -16,6 +16,19 @@ class PlanTests(unittest.TestCase):
         (self.root / "packager/initial-versions.json").write_text(
             json.dumps([{"version": "22.1.8"}, {"version": "23.1.7"}]), encoding="utf-8")
 
+    def test_skips_versions_marked_as_automatic_backfill_failures(self):
+        (self.root / "packager/initial-versions.json").write_text(
+            json.dumps([{"version": "8.0.1", "skipAutomatic": True, "reason": "old host incompatibility"},
+                        {"version": "23.1.7"}]), encoding="utf-8")
+        releases = [{"tag_name": "llvmorg-23.1.7", "published_at": "2026-12-15T00:00:00Z"}]
+        with patch.object(planner, "ROOT", self.root), \
+                patch.object(planner, "_published_tags", return_value=set()), \
+                patch.object(planner, "_latest_stable_versions", return_value=(["23.1.7"], releases)), \
+                patch.object(planner, "api", return_value={"sha": "plugin-current"}), \
+                patch.object(planner, "_published_ollvm_commit", return_value=""):
+            result = planner.plan("llvm", limit=5, repository="owner/repo")
+        self.assertEqual([item["version"] for item in result], ["23.1.7"])
+
     def test_manual_version_selects_only_missing_requested_packages(self):
         with patch.object(planner, "ROOT", self.root), \
                 patch.object(planner, "_published_tags", return_value={"llvm-23.1.7"}), \

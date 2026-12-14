@@ -84,7 +84,7 @@ def plan(kind="all", version="", limit=2, repository="", commit_sha="", force=Fa
     published = _published_tags(repository)
     minimum_ollvm = CONFIG["ollvm"]["minimum_llvm_major"]
     if version:
-        llvm_release(version)
+        llvm_release(version, require_source=False)
         if "ollvm" in wanted_kinds and int(version.split(".", 1)[0]) < minimum_ollvm:
             if kind == "ollvm":
                 raise ValueError(f"eshard/obfuscator-llvm requires LLVM {minimum_ollvm} or newer")
@@ -101,6 +101,9 @@ def plan(kind="all", version="", limit=2, repository="", commit_sha="", force=Fa
     initial = json.loads((ROOT / "packager/initial-versions.json").read_text("utf-8"))
     candidates = []
     for item in initial:
+        if item.get("skipAutomatic"):
+            print(f"skipping {item['version']}: {item.get('reason', 'marked skipAutomatic')}", file=sys.stderr)
+            continue
         value = item["version"]
         candidate_kinds = [package_kind for package_kind in wanted_kinds
                            if package_kind == "llvm" or
