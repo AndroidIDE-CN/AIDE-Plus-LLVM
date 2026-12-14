@@ -22,7 +22,7 @@ Homu 同类包的对照已实际下载并检查：`HomuHomu833/llvm-custom` Rele
 
 Homu 的 `bin/` 共 62 项：`analyze-build`、`clang`、`clang-21`、`clang-check`、`clang-cl`、`clang-cpp`、`clang-format`、`clang-scan-deps`、`clang-tidy`、`clang++`、`clangd`、`dsymutil`、`git-clang-format`、`intercept-build`、`ld`、`ld.lld`、`ld64.lld`、`lld`、`lld-link`、`llvm-addr2line`、`llvm-ar`、`llvm-as`、`llvm-bolt`、`llvm-bolt-binary-analysis`、`llvm-bolt-heatmap`、`llvm-boltdiff`、`llvm-cfi-verify`、`llvm-config`、`llvm-cov`、`llvm-cxxfilt`、`llvm-dis`、`llvm-dlltool`、`llvm-dwarfdump`、`llvm-dwp`、`llvm-ifs`、`llvm-lib`、`llvm-link`、`llvm-lipo`、`llvm-ml`、`llvm-modextract`、`llvm-nm`、`llvm-objcopy`、`llvm-objdump`、`llvm-profdata`、`llvm-ranlib`、`llvm-rc`、`llvm-readelf`、`llvm-readobj`、`llvm-size`、`llvm-strings`、`llvm-strip`、`llvm-symbolizer`、`llvm-windres`、`merge-fdata`、`perf2bolt`、`run-clang-tidy`、`sancov`、`sanstats`、`scan-build`、`scan-build-py`、`scan-view`、`wasm-ld`。LLVM 17+ 逐一要求这些命令；旧版本将上游缺项记入包清单。Clang 主版本别名随上游版本变化，并额外提供 Homu 未列出的 `opt`。
 
-Homu 的 `lib/` 包含 `lib/clang/21/include/` 的编译器内建头文件及 `libear` / `libscanbuild` Python 辅助模块；`libexec/` 六个分析器辅助程序会保留；`share/` 包含 clang-format/tidy 脚本、scan-build/scan-view 静态资源和 man page。新包保留相同用途的上游资源，并额外包含官方 LLVM 头文件/CMake 开发配置、动态 `libLLVM`、`aide-package.json` 与 `NOTICE-ANDROID.txt`。主要运行差异是 Homu 工具为静态构建，而本仓库要求 bionic 动态 PIE；OLLVM 插件单独作为 `ollvm` 包发布。
+Homu 的 `lib/` 包含 `lib/clang/21/include/` 的编译器内建头文件及 `libear` / `libscanbuild` Python 辅助模块；`libexec/` 六个分析器辅助程序会保留；`share/` 包含 clang-format/tidy 脚本、scan-build/scan-view 静态资源和 man page。新包保留 `lib/clang/23/include`、`libexec/`、`share/` 中运行所需的上游资源，并额外包含动态 `libLLVM`、各组件许可证、`aide-package.json` 与 `NOTICE-ANDROID.txt`；仅用于构建树的 LLVM 头文件和 `lib/cmake` 会从运行时归档中移除。主要运行差异是 Homu 工具为静态构建，而本仓库要求 bionic 动态 PIE；OLLVM 插件单独作为 `ollvm` 包发布。
 
 ## OLLVM 选择
 
