@@ -3,8 +3,7 @@ name: token probe
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   probe:
