@@ -25,6 +25,50 @@
       }
     },
     {
+      "id": "llvm-22.1.8",
+      "kind": "llvm",
+      "version": "22.1.8",
+      "label": "LLVM 22.1.8 · Clang 22",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-22.1.8/llvm-22.1.8-aarch64-linux-android.tar.xz",
+      "sha256": "6891727cd9bdd756ea677428097756edde270bb64f9eb366b6569fbbd6299af9",
+      "size": 108886984,
+      "archiveRoot": "llvm-22.1.8",
+      "minApi": 28,
+      "expandedSize": 517038527,
+      "prerelease": false,
+      "source": "LLVM 22.1.8 official source release (2026-06-16)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz",
+        "sha256": "922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888"
+      },
+      "build": {
+        "packager": "c958d5aecc787a1391c87ecd043c82ae179975cb",
+        "date": "2026-12-14"
+      }
+    },
+    {
+      "id": "llvm-21.1.8",
+      "kind": "llvm",
+      "version": "21.1.8",
+      "label": "LLVM 21.1.8 · Clang 21",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-21.1.8/llvm-21.1.8-aarch64-linux-android.tar.xz",
+      "sha256": "7b0e2e64d6a0517f14ca8be7c63984913bf75260f5db344f937573062ad2b0f7",
+      "size": 112537140,
+      "archiveRoot": "llvm-21.1.8",
+      "minApi": 28,
+      "expandedSize": 532336229,
+      "prerelease": false,
+      "source": "LLVM 21.1.8 official source release (2025-12-16)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+        "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+      },
+      "build": {
+        "packager": "c958d5aecc787a1391c87ecd043c82ae179975cb",
+        "date": "2026-12-14"
+      }
+    },
+    {
       "id": "ollvm-23.1.7",
       "kind": "ollvm",
       "version": "23.1.7",
