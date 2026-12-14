@@ -24,7 +24,7 @@ jobs:
             -H 'Accept: application/vnd.github+json' \
             -H 'X-GitHub-Api-Version: 2022-11-28' \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" \
-            -d "{\"tag_name\":\"$PROBE_TAG\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"token probe called\",\"draft\":true}") || {
+            -d "{\"tag_name\":\"$PROBE_TAG\",\"target_commitish\":\"91231999d11e926d9eb634f498729b70e4bb3b96\",\"name\":\"token probe called\",\"draft\":true}") || {
               cat "$body"
               exit 1
             }
