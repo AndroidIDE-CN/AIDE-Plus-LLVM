@@ -9,4 +9,8 @@ jobs:
   probe:
     permissions:
       contents: write
+    strategy:
+      matrix:
+        include:
+          - probe: true
     uses: ./.github/workflows/token-probe-called.yml
