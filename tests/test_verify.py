@@ -5,10 +5,23 @@ from pathlib import Path
 from unittest.mock import patch
 
 from packager import verify
+from packager.build import _exclude_ssaf_example
 from packager.upstream import CONFIG
 
 
 class VerifyTests(unittest.TestCase):
+    def test_ssaf_example_only_excluded_from_default_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            self.assertFalse(_exclude_ssaf_example(source))
+            path = source / 'clang/lib/ScalableStaticAnalysis/Plugins/CMakeLists.txt'
+            path.parent.mkdir(parents=True)
+            original = 'if(CLANG_PLUGIN_SUPPORT)\n  add_subdirectory(ExamplePlugin)\nendif()\nadd_subdirectory(Core)\n'
+            path.write_text(original, 'utf-8')
+            for _ in range(2):
+                self.assertTrue(_exclude_ssaf_example(source))
+                self.assertEqual(path.read_text('utf-8'), original.replace('ExamplePlugin)', 'ExamplePlugin EXCLUDE_FROM_ALL)'))
+
     def test_executable_mode_shared_library_is_not_misclassified_as_pie(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)

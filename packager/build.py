@@ -102,6 +102,20 @@ def _build_host_tablegens(source: Path, work: Path):
     return result
 
 
+def _exclude_ssaf_example(source: Path):
+    # This build-tree-only example intentionally relies on undefined host symbols.
+    path = source / 'clang/lib/ScalableStaticAnalysis/Plugins/CMakeLists.txt'
+    if not path.is_file():
+        return False
+    text = path.read_text('utf-8')
+    anchor = 'add_subdirectory(ExamplePlugin)'
+    excluded = 'add_subdirectory(ExamplePlugin EXCLUDE_FROM_ALL)'
+    if anchor in text:
+        path.write_text(text.replace(anchor, excluded, 1), 'utf-8')
+        return True
+    return excluded in text
+
+
 def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version: str,
                      source_date_epoch: int, *, ollvm: bool = False, llvm_dir: Path | None = None,
                      tablegens: dict | None = None):
@@ -116,6 +130,8 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
     linker_options = build / 'android-runpath.rsp'
     linker_options.write_text(f'--enable-new-dtags -rpath {runpath}\n', 'ascii')
     if not ollvm:
+        if _exclude_ssaf_example(source):
+            print('Excluded SSAFExamplePlugin from the default Android build', flush=True)
         projects = ["clang", "clang-tools-extra", "lld"]
         for optional in ("bolt", "polly"):
             if (source / optional).is_dir():
@@ -272,6 +288,7 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         f"LLVM release signer: {source_digest['signer'] or 'GitHub official asset SHA-256'}\n"
         f"Bootstrap NDK: r28c ({CONFIG['ndk']['revision']}); official SHA-1 {ndk_digest['sha1']}\n"
         f"Bundled Android arm64 compiler-rt builtins: {bundled_runtime['source']}\n"
+        "Build adjustment: exclude the build-only SSAFExamplePlugin from the default Android build where present.\n"
         "Executable ELF files are dynamic PIE with /system/bin/linker64 and use bionic system libraries.\n",
         "utf-8")
     # Keep the build tree for plugin compilation, not the static SDK in the distribution.
