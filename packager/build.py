@@ -116,6 +116,28 @@ def _exclude_ssaf_example(source: Path):
     return excluded in text
 
 
+def _use_builtin_polly(source: Path):
+    """Use Polly in LLVM tools without its redundant host-symbol-only module."""
+    path = source / 'polly/lib/CMakeLists.txt'
+    if not path.is_file():
+        return False
+    text = path.read_text('utf-8')
+    condition = 'if (WIN32 OR CYGWIN OR NOT LLVM_ENABLE_PIC)'
+    android = 'if (WIN32 OR CYGWIN OR NOT LLVM_ENABLE_PIC OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS))'
+    if 'add_polly_loadable_module(LLVMPolly' not in text or (text.count(condition) != 1 and android not in text):
+        return False
+    exports = source / 'polly/cmake/CMakeLists.txt'
+    if exports.is_file():
+        config = exports.read_text('utf-8')
+        guard = 'if (NOT (WIN32 OR CYGWIN) AND LLVM_ENABLE_PIC)'
+        replacement = 'if (NOT (WIN32 OR CYGWIN OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS)) AND LLVM_ENABLE_PIC)'
+        if guard in config:
+            exports.write_text(config.replace(guard, replacement, 1), 'utf-8')
+    if condition in text:
+        path.write_text(text.replace(condition, android), 'utf-8')
+    return True
+
+
 def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version: str,
                      source_date_epoch: int, *, ollvm: bool = False, llvm_dir: Path | None = None,
                      tablegens: dict | None = None):
@@ -132,6 +154,8 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
     if not ollvm:
         if _exclude_ssaf_example(source):
             print('Excluded SSAFExamplePlugin from the default Android build', flush=True)
+        if _use_builtin_polly(source):
+            print('Using Polly inside LLVM tools, omitting standalone LLVMPolly.so', flush=True)
         projects = ["clang", "clang-tools-extra", "lld"]
         for optional in ("bolt", "polly"):
             if (source / optional).is_dir():
@@ -147,7 +171,7 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
             f"-DCMAKE_CXX_FLAGS={flags}", f"-DLLVM_ENABLE_PROJECTS={';'.join(projects)}",
             "-DLLVM_TARGETS_TO_BUILD=AArch64;ARM;BPF;WebAssembly;X86;RISCV",
             "-DLLVM_HOST_TRIPLE=aarch64-linux-android28", "-DLLVM_PARALLEL_LINK_JOBS=1",
-            "-DBOLT_ENABLE_RUNTIME=OFF", "-DCLANG_LINK_CLANG_DYLIB=ON",
+            "-DBOLT_ENABLE_RUNTIME=OFF", "-DCLANG_LINK_CLANG_DYLIB=ON", "-DLLVM_POLLY_LINK_INTO_TOOLS=ON",
             "-DLLVM_ENABLE_BINDINGS=OFF", "-DLLVM_ENABLE_OCAMLDOC=OFF",
             "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG", "-DLLVM_ENABLE_PLUGINS=ON",
             "-DLLVM_BUILD_LLVM_DYLIB=ON", "-DLLVM_LINK_LLVM_DYLIB=ON",
@@ -289,6 +313,7 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         f"Bootstrap NDK: r28c ({CONFIG['ndk']['revision']}); official SHA-1 {ndk_digest['sha1']}\n"
         f"Bundled Android arm64 compiler-rt builtins: {bundled_runtime['source']}\n"
         "Build adjustment: exclude the build-only SSAFExamplePlugin from the default Android build where present.\n"
+        "Use built-in Polly without the redundant standalone LLVMPolly module on Android.\n"
         "Executable ELF files are dynamic PIE with /system/bin/linker64 and use bionic system libraries.\n",
         "utf-8")
     # Keep the build tree for plugin compilation, not the static SDK in the distribution.

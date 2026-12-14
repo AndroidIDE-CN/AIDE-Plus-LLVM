@@ -5,11 +5,29 @@ from pathlib import Path
 from unittest.mock import patch
 
 from packager import verify
-from packager.build import _exclude_ssaf_example
+from packager.build import _exclude_ssaf_example, _use_builtin_polly
 from packager.upstream import CONFIG
 
 
 class VerifyTests(unittest.TestCase):
+    def test_polly_module_is_optional_only_for_android_with_builtin_polly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertFalse(_use_builtin_polly(root))
+            path = root / 'polly/lib/CMakeLists.txt'
+            path.parent.mkdir(parents=True)
+            path.write_text('add_llvm_pass_plugin(Polly)\nif (WIN32 OR CYGWIN OR NOT LLVM_ENABLE_PIC)\n'
+                            'add_custom_target(LLVMPolly)\nelse()\nadd_polly_loadable_module(LLVMPolly)\nendif()')
+            exports = root / 'polly/cmake/CMakeLists.txt'
+            exports.parent.mkdir()
+            exports.write_text('if (NOT (WIN32 OR CYGWIN) AND LLVM_ENABLE_PIC)\n'
+                               'list(APPEND POLLY_CONFIG_EXPORTED_TARGETS LLVMPolly)\nendif()')
+            for _ in range(2):
+                self.assertTrue(_use_builtin_polly(root))
+                self.assertIn('add_llvm_pass_plugin(Polly)', path.read_text())
+                self.assertEqual(path.read_text().count('ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS'), 1)
+                self.assertEqual(exports.read_text().count('ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS'), 1)
+
     def test_ssaf_example_only_excluded_from_default_build(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)

@@ -98,8 +98,6 @@ jobs:
           gpg --version | head -n 1
       - name: Build authenticated LLVM packages
         run: python3 -m packager build --version "$LLVM_VERSION" --kinds "$PACKAGE_KINDS" --out out --work .work
-      - name: Check package contents and Android ELF requirements
-        run: python3 -m packager verify --version "$LLVM_VERSION" --kinds "$PACKAGE_KINDS" --out out --work .work
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ inputs.version }}
@@ -110,6 +108,29 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  verify:
+    name: verify ELF ${{ inputs.version }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      LLVM_VERSION: ${{ inputs.version }}
+      PACKAGE_KINDS: ${{ inputs.kinds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages-${{ inputs.version }}
+          path: out
+      - name: Check package contents and Android ELF requirements
+        run: |
+          (cd out && sha256sum --check *.sha256)
+          python3 -m packager verify --version "$LLVM_VERSION" --kinds "$PACKAGE_KINDS" --out out --work .work
 
   smoke:
     name: bionic-smoke ${{ inputs.version }}
@@ -147,7 +168,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main' && github.repository == 'AndroidIDE-CN/AIDE-Plus-LLVM'
     name: publish ${{ inputs.version }}
-    needs: [build, smoke]
+    needs: [build, verify, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
