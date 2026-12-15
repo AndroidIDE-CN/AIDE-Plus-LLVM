@@ -34,8 +34,10 @@ The following public packages have complete Android acceptance results. Each run
 | 9.0.1 | 2 → 24 | [49596740776](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49596740776) |
 | 10.0.1 | 2 → 24 | [49596228444](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49596228444) |
 | 11.1.0 | 2 → 9 | [49598035263](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49598035263) |
+| 12.0.1 | 2 → 21 | [49609190032](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49609190032) |
 | 13.0.1 | 2 → 21 | [49589883721](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49589883721) |
 | 14.0.6 | 2 → 21 | [49596236353](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49596236353) |
+| 15.0.7 | 2 → 21 | [49606113398](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49606113398) |
 | 16.0.6 | 2 → 21 | [49541611226](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49541611226) |
 | 17.0.6 | 2 → 21 | [49536606339](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49536606339) |
 | 18.1.8 | 2 → 21 | [49534437243](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49534437243) |
@@ -46,4 +48,4 @@ The following public packages have complete Android acceptance results. Each run
 | 23.1.7 | 2 → 21 | [49445208206](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445208206) |
 | 23.1.8 | 2 → 21 | [49557819307](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49557819307) |
 
-LLVM/OLLVM 12.0.1 and 15.0.7 are still awaiting the current batch's final results. They are not acceptance claims in this table. Updates and retries run only when a user manually invokes the workflow; no schedule, push trigger or next-batch dispatch is configured.
+Every listed OLLVM version has passed the package, Android ELF, and four-pass arm64 bionic checks. The index now contains a matching OLLVM package for each LLVM package from 9.0.1 through 23.1.8, while retaining 23.1.7. LLVM 8.0.1 remains excluded for the documented modern-host build failure. Updates and retries run only when a user manually invokes the workflow; no schedule, push trigger or next-batch dispatch is configured.
