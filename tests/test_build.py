@@ -6,7 +6,7 @@ from unittest.mock import patch
 from packager.build import (_prepare_ollvm_source, _build_plugin_headers, _compat_headers,
                             _cmake_configure, _use_builtin_polly, _patch_legacy_signals_header,
                             _patch_legacy_clang_shared_library, _patch_android_llvm_shared_library,
-                            _patch_legacy_polly_header, _install_llvm_tools)
+                            _patch_legacy_polly_header, _patch_legacy_hello_plugin, _install_llvm_tools)
 from packager.plugin import adapt
 from packager.upstream import CONFIG
 
@@ -144,6 +144,19 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             self.assertTrue(_patch_legacy_polly_header(source))
             self.assertIn('#include <isl/id.h>', header.read_text())
             self.assertFalse(_patch_legacy_polly_header(source))
+
+    def test_historical_hello_example_module_is_skipped_only_on_android(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / 'llvm/lib/Transforms/Hello/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            target = ('add_llvm_library( LLVMHello MODULE BUILDTREE_ONLY\n'
+                      '  Hello.cpp\n\n  DEPENDS\n  intrinsics_gen\n  PLUGIN_TOOL\n  opt\n  )')
+            cmake.write_text('# example-only target\n' + target + '\n')
+            self.assertTrue(_patch_legacy_hello_plugin(source))
+            text = cmake.read_text()
+            self.assertIn('if (NOT ANDROID)\n' + target + '\nendif()', text)
+            self.assertFalse(_patch_legacy_hello_plugin(source))
 
     def test_llvm_9_plugin_uses_legacy_lower_switch_pass(self):
         with tempfile.TemporaryDirectory() as directory:

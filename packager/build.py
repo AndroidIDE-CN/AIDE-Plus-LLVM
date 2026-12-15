@@ -190,6 +190,23 @@ def _patch_legacy_polly_header(source: Path):
     return True
 
 
+def _patch_legacy_hello_plugin(source: Path):
+    """Skip an obsolete build-tree example pass that fails Android no-undefined links."""
+    cmake = source / 'llvm/lib/Transforms/Hello/CMakeLists.txt'
+    if not cmake.is_file():
+        return False
+    text = cmake.read_text('utf-8')
+    marker = '# AIDE: omit the host-symbol-only Hello example on Android'
+    if marker in text:
+        return False
+    match = re.search(r'(?ms)^add_llvm_library\( LLVMHello MODULE BUILDTREE_ONLY\n.*?^[ \t]*\)', text)
+    if not match or text.count('add_llvm_library( LLVMHello MODULE BUILDTREE_ONLY') != 1:
+        raise BuildError('unsupported historical LLVMHello CMake target layout')
+    replacement = (marker + '\nif (NOT ANDROID)\n' + match.group(0) + '\nendif()')
+    cmake.write_text(text[:match.start()] + replacement + text[match.end():], 'utf-8')
+    return True
+
+
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -443,6 +460,8 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         build_patches.append('llvm/tools/llvm-shlib/CMakeLists.txt: use ELF whole-archive for Android')
     if _patch_legacy_polly_header(source):
         build_patches.append('polly/lib/External/ppcg/print.c: include <isl/id.h> for ISL ID declarations')
+    if _patch_legacy_hello_plugin(source):
+        build_patches.append('llvm/lib/Transforms/Hello/CMakeLists.txt: skip build-tree Hello plugin on Android')
     if major <= 17:
         if _patch_legacy_clang_shared_library(source):
             build_patches.append('clang/tools/clang-shlib/CMakeLists.txt: link clang-cpp to LLVM')
