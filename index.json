@@ -95,6 +95,29 @@
       }
     },
     {
+      "id": "llvm-19.1.7",
+      "kind": "llvm",
+      "version": "19.1.7",
+      "label": "LLVM 19.1.7 · Clang 19",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-19.1.7/llvm-19.1.7-aarch64-linux-android.tar.xz",
+      "sha256": "6db2d2de91dae3df027d9347fe2254ddb9ee42c271bfbb2e5120df2bfdea6e03",
+      "size": 97705376,
+      "archiveRoot": "llvm-19.1.7",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 459864246,
+      "prerelease": false,
+      "source": "LLVM 19.1.7 official source release (2025-01-14)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/llvm-project-19.1.7.src.tar.xz",
+        "sha256": "82401fea7b79d0078043f7598b835284d6650a75b93e64b6f761ea7b63097501"
+      },
+      "build": {
+        "packager": "2d18f523e50adc0fdf21f8fb9afea2eff399e033",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "llvm-18.1.8",
       "kind": "llvm",
       "version": "18.1.8",
@@ -257,6 +280,30 @@
       },
       "build": {
         "packager": "0b61b2039b5138ba69a72746ace0f72c0ecf5d92",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "id": "ollvm-17.0.6",
+      "kind": "ollvm",
+      "version": "17.0.6",
+      "label": "OLLVM 17.0.6 · LLVM pass plugin",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/ollvm-17.0.6/ollvm-17.0.6-aarch64-linux-android.tar.xz",
+      "sha256": "239213b260bde3bc533a359984d3c9858a5d50b88dd7e4a36afbc8636f58e8fa",
+      "size": 93092,
+      "archiveRoot": "ollvm-17.0.6",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 845073,
+      "prerelease": false,
+      "source": "eshard/obfuscator-llvm:fix-build-llvm-15-16@25ad72bf72d8c9522c21f74101daa78e47b17c19 + eshard/obfuscator-llvm:main@ad26aa21b90cc5c5118d32114b674d1455f54168 based on LLVM 17.0.6",
+      "upstream": {
+        "url": "https://codeload.github.com/eshard/obfuscator-llvm/tar.gz/25ad72bf72d8c9522c21f74101daa78e47b17c19",
+        "sha256": "0456d9183a724a481ab580c9e359d6172d3d86fbd5fd2b4a465c00875edfbaf1",
+        "commit": "25ad72bf72d8c9522c21f74101daa78e47b17c19"
+      },
+      "build": {
+        "packager": "0ce4b1989fdbc062f66ead537f6a896e982290f8",
         "date": "2026-12-15"
       }
     }
