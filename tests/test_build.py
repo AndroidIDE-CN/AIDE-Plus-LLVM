@@ -85,6 +85,8 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             cmake.write_text('add_clang_library(clang-cpp SHARED)\n')
             self.assertTrue(_patch_legacy_clang_shared_library(source))
             self.assertIn('target_link_libraries(clang-cpp PRIVATE LLVM)', cmake.read_text())
+            self.assertIn('if (LLVM_LINK_LLVM_DYLIB)', cmake.read_text())
+            self.assertNotIn('TARGET LLVM', cmake.read_text())
             self.assertFalse(_patch_legacy_clang_shared_library(source))
 
     def test_absent_historical_bolt_tool_is_recorded_not_required(self):

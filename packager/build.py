@@ -153,7 +153,7 @@ def _patch_legacy_clang_shared_library(source: Path):
         return False
     cmake.write_text(text + (
         '\n# AIDE: resolve LLVM references through the shared LLVM library.\n'
-        'if (TARGET LLVM AND TARGET clang-cpp)\n'
+        'if (LLVM_LINK_LLVM_DYLIB)\n'
         '  target_link_libraries(clang-cpp PRIVATE LLVM)\n'
         'endif()\n'), 'utf-8')
     return True
