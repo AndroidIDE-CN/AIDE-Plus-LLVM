@@ -55,13 +55,6 @@
     "status": "retry",
     "time": "2026-12-15T03:52:05+00:00"
   },
-  "llvm-18.1.8": {
-    "attempts": 1,
-    "reason": "package 18.1.8 / Build authenticated LLVM packages — error: required LLVM tools are missing: llvm-bolt-binary-analysis",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444274756/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T03:49:09+00:00"
-  },
   "llvm-9.0.1": {
     "attempts": 3,
     "reason": "package 9.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase::grow_pod(void*, unsigned long, unsigned long)",
