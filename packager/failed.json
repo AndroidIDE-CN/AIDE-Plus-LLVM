@@ -35,24 +35,17 @@
     "time": "2026-12-15T11:56:21+00:00"
   },
   "llvm-15.0.7": {
-    "attempts": 1,
-    "reason": "package 15.0.7 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::StringMapImpl::FindKey(llvm::StringRef) const",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444706056/attempts/1",
+    "attempts": 2,
+    "reason": "package 15.0.7 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase<unsigned long>::grow_pod(void*, unsigned long, unsigned long)",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523221136/attempts/1",
     "status": "retry",
-    "time": "2026-12-15T03:42:08+00:00"
-  },
-  "llvm-16.0.6": {
-    "attempts": 1,
-    "reason": "package 16.0.6 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: vtable for llvm::cl::Option",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444701986/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T03:36:39+00:00"
+    "time": "2026-12-15T12:19:18+00:00"
   },
   "llvm-9.0.1": {
-    "attempts": 3,
-    "reason": "package 9.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase::grow_pod(void*, unsigned long, unsigned long)",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523187470/attempts/1",
+    "attempts": 4,
+    "reason": "package 9.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::Pass::~Pass()",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49537247801/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T11:32:22+00:00"
+    "time": "2026-12-15T12:57:20+00:00"
   }
 }
