@@ -34,6 +34,13 @@
     "status": "retry",
     "time": "2026-12-15T03:19:23+00:00"
   },
+  "llvm-16.0.6": {
+    "attempts": 1,
+    "reason": "package 16.0.6 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: vtable for llvm::cl::Option",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444701986/attempts/1",
+    "status": "retry",
+    "time": "2026-12-15T03:36:39+00:00"
+  },
   "llvm-9.0.1": {
     "attempts": 1,
     "reason": "package 9.0.1 / Build authenticated LLVM packages — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-9.0.1/polly/lib/External/ppcg/print.c:54:7: error: call to undeclared function 'isl_id_alloc'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]",
