@@ -110,7 +110,7 @@ python3 -m packager smoke --out out --work .work-smoke
 
 [release.yml](.github/workflows/release.yml) 只在手动运行时（不设定时任务）分页读取 LLVM 官方公开 Release，排除预发布版，按数字版本从新到旧选择。默认每批最多 2 个版本，并发 2，可指定 `limit`，上限 4。缺少 LLVM 时先单独发布编译器，后续扫描补插件。已发布插件的任一来源分支有新 commit 时，重打原标签。新大版本沿用现有 LLVM 配方。插件等待 `main` 最近 100 条提交中的 `upgrade: (llvm N)` 兼容声明，或经审查更新 `confirmed_major`，期间记录“等待上游分支支持”并开 issue。
 
-查看 [Actions](../../actions/workflows/release.yml)、[失败记录](packager/failed.json) 和 [build-failure issues](../../issues?q=label%3Abuild-failure)。每个包失败后至少间隔 24 小时再试，累计 3 次失败后转 `hold`。同版本复用一个 issue，发布成功清除对应记录，全部解决后自动关闭。永久跳过需要在 `packager/initial-versions.json` 写明原因。手动指定版本可绕过冷却与暂停，已发布的资产需显式指定 `rebuild=true`。
+查看 [Actions](../../actions/workflows/release.yml)、[失败记录](packager/failed.json) 和 [build-failure issues](../../issues?q=label%3Abuild-failure)。手动运行工作流时，符合条件的失败包会在至少 24 小时冷却后重试，累计 3 次失败后转 `hold`。同版本复用一个 issue，发布成功清除对应记录，全部解决后在后续手动运行时自动关闭。永久跳过需要在 `packager/initial-versions.json` 写明原因。手动指定版本可绕过冷却与暂停，已发布的资产需显式指定 `rebuild=true`。
 
 每次运行都会排除其他在途 Release run 中的版本，避免同版本重复构建。若其他 run 尚未产生版本矩阵，本次扫描延后到下一批；手动重试前应先等原 run 结束或取消。仅规划 job 增加 `actions: read` 来查询状态，本地可用 `plan --exclude-active` 执行同样检查。
 
