@@ -77,12 +77,12 @@
       "version": "23.1.7",
       "label": "OLLVM 23.1.7 · LLVM pass plugin",
       "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/ollvm-23.1.7/ollvm-23.1.7-aarch64-linux-android.tar.xz",
-      "sha256": "4188f2ed51162b2ae2f4ec8e53aaa00c1b3c1f3da5aae89d3487141112dfff07",
-      "size": 72720,
+      "sha256": "5e1cd685fd1d5121f3550b128ed90db74d49ef59c4b17aaf209d203b85ee2da3",
+      "size": 92452,
       "archiveRoot": "ollvm-23.1.7",
       "minApi": 28,
       "companions": [],
-      "expandedSize": 314854,
+      "expandedSize": 832025,
       "prerelease": false,
       "source": "eshard/obfuscator-llvm:main@ad26aa21b90cc5c5118d32114b674d1455f54168 based on LLVM 23.1.7",
       "upstream": {
@@ -91,8 +91,32 @@
         "commit": "ad26aa21b90cc5c5118d32114b674d1455f54168"
       },
       "build": {
-        "packager": "3ab0f757483a7d7cb68120759f666ca94be77278",
-        "date": "2026-12-14"
+        "packager": "41ce41aa29baadc9b2ddafd6df3396ea48fedef4",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "id": "ollvm-22.1.8",
+      "kind": "ollvm",
+      "version": "22.1.8",
+      "label": "OLLVM 22.1.8 · LLVM pass plugin",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/ollvm-22.1.8/ollvm-22.1.8-aarch64-linux-android.tar.xz",
+      "sha256": "61f8c1f476edb0e105cbb56b22ae9ff5e09afaf778d79d4fa39a153c9a840851",
+      "size": 93432,
+      "archiveRoot": "ollvm-22.1.8",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 839073,
+      "prerelease": false,
+      "source": "eshard/obfuscator-llvm:main@ad26aa21b90cc5c5118d32114b674d1455f54168 based on LLVM 22.1.8",
+      "upstream": {
+        "url": "https://codeload.github.com/eshard/obfuscator-llvm/tar.gz/ad26aa21b90cc5c5118d32114b674d1455f54168",
+        "sha256": "e4854a587087f7377e9636f7750b392fc839207d2ab6d064493aaf4d0a0dcab1",
+        "commit": "ad26aa21b90cc5c5118d32114b674d1455f54168"
+      },
+      "build": {
+        "packager": "41ce41aa29baadc9b2ddafd6df3396ea48fedef4",
+        "date": "2026-12-15"
       }
     }
   ]
