@@ -249,31 +249,6 @@ def _patch_android_remarks_whole_archive(source: Path):
     return True
 
 
-def _patch_legacy_android_bolt_target_libraries(source: Path):
-    """Link old BOLT's private target-description libraries beside libLLVM."""
-    cmake = source / 'bolt/tools/driver/CMakeLists.txt'
-    if not cmake.is_file():
-        return False
-    text = cmake.read_text('utf-8')
-    marker = '# AIDE: link private target descriptions when using shared LLVM'
-    if marker in text:
-        return False
-    if ('add_bolt_tool(llvm-bolt' not in text
-            or not (source / 'bolt/lib/Target/X86/CMakeLists.txt').is_file()
-            or not (source / 'bolt/lib/Target/AArch64/CMakeLists.txt').is_file()):
-        return False
-    cmake.write_text(text + (
-        '\n' + marker + '\n'
-        'if (LLVM_LINK_LLVM_DYLIB)\n'
-        '  foreach(_aide_bolt_arch_library LLVMX86Desc LLVMAArch64Desc)\n'
-        '    if (TARGET ${_aide_bolt_arch_library})\n'
-        '      target_link_libraries(llvm-bolt PRIVATE ${_aide_bolt_arch_library})\n'
-        '    endif()\n'
-        '  endforeach()\n'
-        'endif()\n'), 'utf-8')
-    return True
-
-
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -362,7 +337,9 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
             print('Using Polly inside LLVM tools, omitting standalone LLVMPolly.so', flush=True)
         projects = ["clang", "clang-tools-extra", "lld"]
         for optional in ("bolt", "polly"):
-            if (source / optional).is_dir() and not (optional == 'polly' and int(version.split('.')[0]) <= 10):
+            if ((source / optional).is_dir()
+                    and not (optional == 'polly' and int(version.split('.')[0]) <= 10)
+                    and not (optional == 'bolt' and int(version.split('.')[0]) <= 15)):
                 projects.append(optional)
         command = [
             "cmake", "-S", source / "llvm", "-B", build, "-G", "Ninja",
@@ -533,8 +510,6 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         build_patches.append('llvm/tools/lto/lto.exports: use libLLVM exports for disassembler C API')
     if _patch_android_remarks_whole_archive(source):
         build_patches.append('llvm/tools/remarks-shlib/CMakeLists.txt: retain LLVMRemarks C API symbols on Android')
-    if major <= 15 and _patch_legacy_android_bolt_target_libraries(source):
-        build_patches.append('bolt/tools/driver/CMakeLists.txt: link X86/AArch64 descriptions beside shared LLVM')
     if major <= 17:
         if _patch_legacy_clang_shared_library(source):
             build_patches.append('clang/tools/clang-shlib/CMakeLists.txt: link clang-cpp to LLVM')
