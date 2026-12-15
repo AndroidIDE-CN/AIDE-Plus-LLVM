@@ -7,11 +7,11 @@
     "time": "2026-12-15T11:36:56+00:00"
   },
   "llvm-11.1.0": {
-    "attempts": 2,
-    "reason": "package 11.1.0 / Build authenticated LLVM packages — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-11.1.0.src/llvm/include/llvm/Support/Signals.h:117:24: error: unknown type name 'uintptr_t'; did you mean '__intptr_t'?",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49446762895/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T03:53:31+00:00"
+    "attempts": 3,
+    "reason": "package 11.1.0 / Build authenticated LLVM packages — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-11.1.0.src/polly/lib/External/ppcg/print.c:54:7: error: call to undeclared function 'isl_id_alloc'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523199614/attempts/1",
+    "status": "hold",
+    "time": "2026-12-15T11:43:49+00:00"
   },
   "llvm-12.0.1": {
     "attempts": 2,
