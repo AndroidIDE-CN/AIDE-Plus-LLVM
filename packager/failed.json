@@ -35,11 +35,11 @@
     "time": "2026-12-15T14:46:41+00:00"
   },
   "llvm-15.0.7": {
-    "attempts": 4,
-    "reason": "native generators 15.0.7 / Authenticate sources and compile native generators — failure",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49567445608/attempts/1",
+    "attempts": 5,
+    "reason": "package 15.0.7 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::X86::isUD1(unsigned int)",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49567445608/attempts/2",
     "status": "hold",
-    "time": "2026-12-15T14:49:03+00:00"
+    "time": "2026-12-15T16:04:48+00:00"
   },
   "llvm-9.0.1": {
     "attempts": 7,
