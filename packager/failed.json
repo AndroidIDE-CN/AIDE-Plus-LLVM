@@ -1,4 +1,11 @@
 {
+  "llvm-10.0.1": {
+    "attempts": 1,
+    "reason": "native generators 10.0.1 / Authenticate sources and compile native generators — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-10.0.1/llvm/include/llvm/Support/Signals.h:117:8: error: variable or field ‘CleanupOnSignal’ declared void",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444721222/attempts/1",
+    "status": "retry",
+    "time": "2026-12-15T02:56:10+00:00"
+  },
   "llvm-11.1.0": {
     "attempts": 1,
     "reason": "native generators 11.1.0 / Authenticate sources and compile native generators — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-11.1.0.src/llvm/include/llvm/Support/Signals.h:117:8: error: variable or field ‘CleanupOnSignal’ declared void",
