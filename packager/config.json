@@ -15,7 +15,10 @@
   "ollvm": {
     "repository": "eshard/obfuscator-llvm",
     "branch": "main",
-    "minimum_llvm_major": 23,
+    "legacy_branch": "fix-build-llvm-15-16",
+    "minimum_llvm_major": 9,
+    "confirmed_major": 23,
+    "license_sha256": "0c9be6145c13ee8fee9a806f9e1dbfbed054b6c0084732694869255535006d1b",
     "license": "UIUC/NCSA Open Source License",
     "passes": [
       "control-flow flattening",

@@ -70,6 +70,13 @@ def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expec
         raise VerifyError(f"package metadata identity mismatch: {data.get('kind')} {data.get('version')}")
     if data.get("minApi") != CONFIG["min_api"]:
         raise VerifyError(f"minApi must be {CONFIG['min_api']}")
+    if expected_kind == 'ollvm':
+        from .plugin import verify_license
+        verify_license(package_root)
+        for name in ('clang-ollvm', 'clang++-ollvm'):
+            wrapper = package_root / 'bin' / name
+            if not wrapper.is_file() or not wrapper.stat().st_mode & 0o111:
+                raise VerifyError(f'missing executable {name}')
 
     elfs = []
     for path in sorted(package_root.rglob("*")):

@@ -72,7 +72,12 @@ class VerifyTests(unittest.TestCase):
                     return "Symbol table '.dynsym' contains 0 entries:\n"
                 raise AssertionError(args)
 
-            with patch.object(verify, "_readelf", side_effect=fake_readelf):
+            (package / 'bin').mkdir(exist_ok=True)
+            for name in ('clang-ollvm', 'clang++-ollvm'):
+                wrapper = package / 'bin' / name
+                wrapper.write_bytes(b'#!/system/bin/sh\n')
+                wrapper.chmod(0o755)
+            with patch('packager.plugin.verify_license'), patch.object(verify, "_readelf", side_effect=fake_readelf):
                 result = verify.verify_package(package, ndk, "ollvm", "23.1.7")
             self.assertEqual(result["result"], "passed")
             self.assertEqual(result["elf_count"], 1)

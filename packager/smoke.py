@@ -68,14 +68,8 @@ def smoke(out: Path, repository: Path, work: Path, image: str = "termux/termux-d
     if "llvm-bolt" in report.get("llvm_tools", []):
         commands.insert(10, "\"$LLVM_HOME/bin/llvm-bolt\" --version")
     if "ollvm" in kinds:
-        commands.append(f'OLLVM_HOME=/android-sdk/ollvm/{version}')
-        commands.extend([
-            "LLVM_OBF_SCALAROPTIMIZERLATE_PASSES=flattening,bogus,substitution "
-            "\"$OLLVM_HOME/bin/clang-ollvm\" --target=aarch64-linux-android28 --sysroot=/ndk/sysroot "
-            "-fuse-ld=lld -O1 /source/tools/ollvm/smoke/hello.c "
-            "-o \"$HOME/aide-smoke/tmp/hello-ollvm\"",
-            "\"$HOME/aide-smoke/tmp/hello-ollvm\"",
-        ])
+        commands.append(f'export LLVM_HOME OLLVM_HOME=/android-sdk/ollvm/{version}')
+        commands.append('sh /source/tools/ollvm/smoke/check.sh --target=aarch64-linux-android28 --sysroot=/ndk/sysroot')
     command = [
         docker, "run", "--rm", "--platform", "linux/arm64", "--network", "none",
         *mounts, "-v", f"{sysroot}:/ndk/sysroot:ro",

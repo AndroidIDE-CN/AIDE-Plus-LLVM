@@ -53,7 +53,7 @@ jobs:
           if archive.is_dir():
               src = archive
           else:
-              source_root = f'llvm-project-{version}' + ('' if version == '9.0.1' else '.src')
+              source_root = archive.name.removesuffix('.tar.xz')
               src = extract_source(archive, work / 'sources', source_root)
           _build_host_tablegens(src, work)
           PY
@@ -92,7 +92,7 @@ jobs:
       - name: Install native build and inspection tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -q -y --no-install-recommends python3-venv python3-pip ninja-build gnupg xz-utils binutils
+          sudo apt-get install -q -y --no-install-recommends python3-venv python3-pip ninja-build gnupg xz-utils binutils xxd
           python3 -m venv "$RUNNER_TEMP/cmake-tools"
           "$RUNNER_TEMP/cmake-tools/bin/pip" install --disable-pip-version-check 'cmake==3.31.6'
           echo "$RUNNER_TEMP/cmake-tools/bin" >> "$GITHUB_PATH"

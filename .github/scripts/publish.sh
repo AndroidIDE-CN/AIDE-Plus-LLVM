@@ -54,7 +54,16 @@ lines = [
     f"- Arm64 Termux/bionic smoke: exit {smoke['exit_status']}",
 ]
 if kind == "ollvm":
-    lines += [f"- Requires matching `llvm-{version}` under `android-sdk/llvm/{version}`."]
+    if (smoke['sha256']['llvm'] != manifest['source']['llvmPackageSha256'] or
+            'IR branches: ' not in smoke['stdout'] or manifest['source']['pluginCommit'] != commit):
+        raise SystemExit('Missing OLLVM smoke or dependency evidence')
+    mb = round(build['llvm']['size'] / 1_000_000)
+    lines[:0] = [f'这是 LLVM {version} 的混淆插件，需要先安装同版本 LLVM 包（约 {mb} MB）。',
+                 f'Install LLVM {version} first (~{mb} MB). This small archive contains the plugin and wrappers.', '']
+    for part in [source, *source['additionalSources']]:
+        lines.append(f"- Plugin: `{part['repository']}:{part['branch']}@{part['commit']}` (SHA-256 `{part['sha256']}`)")
+    lines.append(f"- Requires matching `llvm-{version}` under `android-sdk/llvm/{version}`.")
+    lines.extend('- ' + line for line in smoke['stdout'].splitlines() if line.startswith('IR branches: '))
 pathlib.Path(notes_path).write_text("\n".join(lines) + "\n", "utf-8")
 PY
   if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
