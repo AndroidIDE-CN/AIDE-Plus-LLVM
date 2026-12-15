@@ -353,6 +353,30 @@
         "packager": "0ce4b1989fdbc062f66ead537f6a896e982290f8",
         "date": "2026-12-15"
       }
+    },
+    {
+      "id": "ollvm-16.0.6",
+      "kind": "ollvm",
+      "version": "16.0.6",
+      "label": "OLLVM 16.0.6 · LLVM pass plugin",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/ollvm-16.0.6/ollvm-16.0.6-aarch64-linux-android.tar.xz",
+      "sha256": "c66b8c9aed9e78f89f33f17469ce10d0f6519138b74082ec583b8048b388dcf8",
+      "size": 93020,
+      "archiveRoot": "ollvm-16.0.6",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 844977,
+      "prerelease": false,
+      "source": "eshard/obfuscator-llvm:fix-build-llvm-15-16@25ad72bf72d8c9522c21f74101daa78e47b17c19 + eshard/obfuscator-llvm:main@ad26aa21b90cc5c5118d32114b674d1455f54168 based on LLVM 16.0.6",
+      "upstream": {
+        "url": "https://codeload.github.com/eshard/obfuscator-llvm/tar.gz/25ad72bf72d8c9522c21f74101daa78e47b17c19",
+        "sha256": "0456d9183a724a481ab580c9e359d6172d3d86fbd5fd2b4a465c00875edfbaf1",
+        "commit": "25ad72bf72d8c9522c21f74101daa78e47b17c19"
+      },
+      "build": {
+        "packager": "4d2106d557ff8760bc34ad41d19bd0c8aeedeafe",
+        "date": "2026-12-15"
+      }
     }
   ]
 }
