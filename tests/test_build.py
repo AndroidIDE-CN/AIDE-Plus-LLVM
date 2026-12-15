@@ -172,6 +172,21 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             self.assertEqual(exports.read_text(), 'lto_get_version\n')
             self.assertFalse(_patch_legacy_lto_exports(source))
 
+    def test_android_remarks_library_keeps_symbols_listed_only_in_export_map(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / 'llvm/tools/remarks-shlib/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            original = ('set(LLVM_LINK_COMPONENTS Remarks)\n'
+                        'set(LLVM_EXPORTED_SYMBOL_FILE ${CMAKE_CURRENT_SOURCE_DIR}/Remarks.exports)\n'
+                        'add_llvm_library(Remarks SHARED INSTALL_WITH_TOOLCHAIN ${SOURCES})\n')
+            cmake.write_text(original)
+            from packager.build import _patch_android_remarks_whole_archive
+            self.assertTrue(_patch_android_remarks_whole_archive(source))
+            patched = cmake.read_text()
+            self.assertIn('if (ANDROID)\n  target_link_libraries(Remarks PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,LLVMRemarks>")\nendif()', patched)
+            self.assertFalse(_patch_android_remarks_whole_archive(source))
+
     def test_llvm_9_plugin_uses_legacy_lower_switch_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -225,6 +225,30 @@ def _patch_legacy_lto_exports(source: Path):
     return True
 
 
+def _patch_android_remarks_whole_archive(source: Path):
+    """Retain the C API symbols named only by remarks-shlib's export map."""
+    cmake = source / 'llvm/tools/remarks-shlib/CMakeLists.txt'
+    if not cmake.is_file():
+        return False
+    text = cmake.read_text('utf-8')
+    marker = '# AIDE: retain all LLVMRemarks C API symbols on Android'
+    if marker in text:
+        return False
+    if not re.search(r'\bRemarks\b', text) or 'Remarks.exports' not in text:
+        return False
+    anchor = 'add_llvm_library(Remarks SHARED INSTALL_WITH_TOOLCHAIN ${SOURCES})'
+    if text.count(anchor) != 1:
+        raise BuildError('unsupported remarks-shlib CMake target layout')
+    addition = (
+        anchor + '\n\n' + marker + '\n'
+        'if (ANDROID)\n'
+        '  target_link_libraries(Remarks PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,LLVMRemarks>")\n'
+        'endif()'
+    )
+    cmake.write_text(text.replace(anchor, addition, 1), 'utf-8')
+    return True
+
+
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -482,6 +506,8 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         build_patches.append('llvm/lib/Transforms/Hello/CMakeLists.txt: skip build-tree Hello plugin on Android')
     if _patch_legacy_lto_exports(source):
         build_patches.append('llvm/tools/lto/lto.exports: use libLLVM exports for disassembler C API')
+    if _patch_android_remarks_whole_archive(source):
+        build_patches.append('llvm/tools/remarks-shlib/CMakeLists.txt: retain LLVMRemarks C API symbols on Android')
     if major <= 17:
         if _patch_legacy_clang_shared_library(source):
             build_patches.append('clang/tools/clang-shlib/CMakeLists.txt: link clang-cpp to LLVM')
