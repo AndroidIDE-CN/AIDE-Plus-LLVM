@@ -21,11 +21,11 @@
     "time": "2026-12-15T11:54:48+00:00"
   },
   "llvm-13.0.1": {
-    "attempts": 2,
-    "reason": "package 13.0.1 / Build authenticated LLVM packages — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-13.0.1.src/llvm/include/llvm/Support/Signals.h:119:24: error: unknown type name 'uintptr_t'; did you mean '__intptr_t'?",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49446754235/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T03:41:14+00:00"
+    "attempts": 3,
+    "reason": "package 13.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase<unsigned int>::grow_pod(void*, unsigned long, unsigned long)",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523210029/attempts/1",
+    "status": "hold",
+    "time": "2026-12-15T12:02:36+00:00"
   },
   "llvm-14.0.6": {
     "attempts": 2,
@@ -47,13 +47,6 @@
     "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444701986/attempts/1",
     "status": "retry",
     "time": "2026-12-15T03:36:39+00:00"
-  },
-  "llvm-17.0.6": {
-    "attempts": 1,
-    "reason": "package 17.0.6 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::BasicBlock::getContext() const",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444697670/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T03:52:05+00:00"
   },
   "llvm-9.0.1": {
     "attempts": 3,

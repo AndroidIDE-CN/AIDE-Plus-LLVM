@@ -118,6 +118,29 @@
       }
     },
     {
+      "id": "llvm-17.0.6",
+      "kind": "llvm",
+      "version": "17.0.6",
+      "label": "LLVM 17.0.6 · Clang 17",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-17.0.6/llvm-17.0.6-aarch64-linux-android.tar.xz",
+      "sha256": "15bdb2bbe8d8c99efa78d9b159f65306e8a0603955186505e4249456681ee37b",
+      "size": 96831776,
+      "archiveRoot": "llvm-17.0.6",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 478745579,
+      "prerelease": false,
+      "source": "LLVM 17.0.6 official source release (2023-11-28)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-17.0.6/llvm-project-17.0.6.src.tar.xz",
+        "sha256": "58a8818c60e6627064f312dbf46c02d9949956558340938b71cf731ad8bc0813"
+      },
+      "build": {
+        "packager": "541e95fa7d8fc26ce332ea53bc5b63be28364327",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "ollvm-23.1.7",
       "kind": "ollvm",
       "version": "23.1.7",
@@ -210,6 +233,30 @@
       },
       "build": {
         "packager": "a2c9c91ee559b422b542d7c6d98b13202fec765f",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "id": "ollvm-18.1.8",
+      "kind": "ollvm",
+      "version": "18.1.8",
+      "label": "OLLVM 18.1.8 · LLVM pass plugin",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/ollvm-18.1.8/ollvm-18.1.8-aarch64-linux-android.tar.xz",
+      "sha256": "715e3ebc337ae33787299a44197397f341916f828a5210672fdcea0196fb2b11",
+      "size": 92720,
+      "archiveRoot": "ollvm-18.1.8",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 844197,
+      "prerelease": false,
+      "source": "eshard/obfuscator-llvm:fix-build-llvm-15-16@25ad72bf72d8c9522c21f74101daa78e47b17c19 + eshard/obfuscator-llvm:main@ad26aa21b90cc5c5118d32114b674d1455f54168 based on LLVM 18.1.8",
+      "upstream": {
+        "url": "https://codeload.github.com/eshard/obfuscator-llvm/tar.gz/25ad72bf72d8c9522c21f74101daa78e47b17c19",
+        "sha256": "0456d9183a724a481ab580c9e359d6172d3d86fbd5fd2b4a465c00875edfbaf1",
+        "commit": "25ad72bf72d8c9522c21f74101daa78e47b17c19"
+      },
+      "build": {
+        "packager": "0b61b2039b5138ba69a72746ace0f72c0ecf5d92",
         "date": "2026-12-15"
       }
     }
