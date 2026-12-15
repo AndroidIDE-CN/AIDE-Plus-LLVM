@@ -28,10 +28,10 @@
     "time": "2026-12-15T16:04:48+00:00"
   },
   "llvm-9.0.1": {
-    "attempts": 7,
-    "reason": "package 9.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::Pass::~Pass()",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49569946293/attempts/1",
+    "attempts": 8,
+    "reason": "bionic-smoke 9.0.1 / Run tools in Termux bionic and link a native executable — ld.lld: error: unable to find library -lgcc",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49580911051/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T15:43:21+00:00"
+    "time": "2026-12-15T16:34:37+00:00"
   }
 }
