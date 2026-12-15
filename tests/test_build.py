@@ -2,10 +2,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from packager.build import _prepare_ollvm_source
+from unittest.mock import patch
+from packager.build import _prepare_ollvm_source, _build_plugin_headers
 
 
 class OllvmBuildIntegrationTests(unittest.TestCase):
+    def test_public_header_generators_are_discovered(self):
+        targets = ('include/llvm/CodeGen/GenVT.inc: CUSTOM_COMMAND\n'
+                   'include/llvm/Analysis/TargetLibraryInfo.inc: CUSTOM_COMMAND\n'
+                   'tools/clang/foo.inc: CUSTOM_COMMAND\nlib/libLLVM.so: SYMLINK\n')
+        with patch('packager.build.subprocess.check_output', return_value=targets), patch('packager.build._run') as run:
+            _build_plugin_headers(Path('build'), {})
+        command = run.call_args.args[0]
+        self.assertIn('include/llvm/CodeGen/GenVT.inc', command)
+        self.assertIn('include/llvm/Analysis/TargetLibraryInfo.inc', command)
+        self.assertNotIn('tools/clang/foo.inc', command)
+
     def test_string_ir_generator_uses_verified_ndk_host_clang(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

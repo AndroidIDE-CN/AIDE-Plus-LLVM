@@ -19,10 +19,11 @@ LABEL = 'build-failure'
 def reason(job):
     steps = [s['name'] for s in job.get('steps', []) if s.get('conclusion') == 'failure']
     stage = job['name'].split(' / ')[-1] + ' / ' + ', '.join(steps)
-    log = subprocess.run(['gh', 'api', f"repos/{REPO}/actions/jobs/{job['id']}/logs"],
-                         capture_output=True, text=True, errors='replace')
+    log = subprocess.run(['gh', 'api', '--allow-escape-sequences', f"repos/{REPO}/actions/jobs/{job['id']}/logs"],
+                         capture_output=True, text=True, errors='replace', timeout=90)
     for line in log.stdout.splitlines():
-        if re.search(r'Error: |\berror: |CMake Error |FAILED: |not found|undefined reference', line, re.I):
+        line = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', line)
+        if re.search(r'Error: |CMake Error |undefined reference|ninja: build stopped', line, re.I):
             return stage + ' — ' + re.sub(r'^\S+Z ', '', line)[:400]
     return stage + ' — ' + job['conclusion']
 

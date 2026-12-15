@@ -299,6 +299,15 @@ def _install_ndk_builtins(prefix: Path, ndk_root: Path, major: str):
             "unwind": unwind.relative_to(ndk_root).as_posix()}
 
 
+def _build_plugin_headers(llvm_build, env):
+    # llvm-headers omits some generated public headers, e.g. GenVT.inc and
+    # TargetLibraryInfo.inc. Ask Ninja for actual outputs across LLVM versions.
+    targets = subprocess.check_output(['ninja', '-C', str(llvm_build), '-t', 'targets', 'all'], text=True)
+    outputs = sorted({line.split(':', 1)[0] for line in targets.splitlines()
+                      if re.match(r'include/llvm/[^:]+\.(inc|def|gen|h): CUSTOM_COMMAND', line)})
+    _run(['cmake', '--build', llvm_build, '--target', 'llvm-headers', *outputs, '--parallel', '4'], env=env)
+
+
 def _published_llvm(version, out, work, source_digest):
     from .index import _download_json
     root = f'llvm-{version}'
@@ -351,7 +360,7 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
     build_meta = {"packager": os.environ.get("GITHUB_SHA", "local"),
                   "date": dt.datetime.now(dt.timezone.utc).date().isoformat()}
     if 'llvm' not in kinds:
-        _run(['cmake', '--build', llvm_build, '--target', 'llvm-headers', '--parallel', '4'], env=env)
+        _build_plugin_headers(llvm_build, env)
         llvm_prefix, llvm_manifest_source, info = _published_llvm(version, out, work, source_digest)
         summary = {'version': version, 'llvm': info, 'source': llvm_manifest_source,
                    'llvm_tools': sorted(path.name for path in (llvm_prefix / 'bin').iterdir()),
