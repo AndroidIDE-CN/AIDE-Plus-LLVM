@@ -6,7 +6,8 @@ from unittest.mock import patch
 from packager.build import (_prepare_ollvm_source, _build_plugin_headers, _compat_headers,
                             _cmake_configure, _use_builtin_polly, _patch_legacy_signals_header,
                             _patch_legacy_clang_shared_library, _patch_android_llvm_shared_library,
-                            _patch_legacy_polly_header, _patch_legacy_hello_plugin, _install_llvm_tools)
+                            _patch_legacy_polly_header, _patch_legacy_hello_plugin,
+                            _patch_legacy_bugpoint_plugin_link, _install_llvm_tools)
 from packager.plugin import adapt
 from packager.upstream import CONFIG
 
@@ -157,6 +158,19 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             text = cmake.read_text()
             self.assertIn('if (NOT ANDROID)\n' + target + '\nendif()', text)
             self.assertFalse(_patch_legacy_hello_plugin(source))
+
+    def test_historical_bugpoint_passes_links_to_shared_llvm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / 'llvm/tools/bugpoint-passes/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            target = ('add_llvm_library( BugpointPasses MODULE BUILDTREE_ONLY\n'
+                      '  TestPasses.cpp\n\n  DEPENDS\n  intrinsics_gen\n  bugpoint\n  )')
+            cmake.write_text('if (WIN32 OR CYGWIN)\n  set(LLVM_LINK_COMPONENTS Core)\nendif()\n' + target + '\n')
+            self.assertTrue(_patch_legacy_bugpoint_plugin_link(source))
+            text = cmake.read_text()
+            self.assertIn('if (LLVM_LINK_LLVM_DYLIB)\n  target_link_libraries(BugpointPasses PRIVATE LLVM)\nendif()', text)
+            self.assertFalse(_patch_legacy_bugpoint_plugin_link(source))
 
     def test_historical_lto_map_defers_disassembler_symbols_to_libllvm(self):
         with tempfile.TemporaryDirectory() as directory:

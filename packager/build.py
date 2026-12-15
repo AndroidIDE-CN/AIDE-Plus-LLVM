@@ -207,6 +207,27 @@ def _patch_legacy_hello_plugin(source: Path):
     return True
 
 
+def _patch_legacy_bugpoint_plugin_link(source: Path):
+    """Resolve BugpointPasses LLVM symbols through the shared library."""
+    cmake = source / 'llvm/tools/bugpoint-passes/CMakeLists.txt'
+    if not cmake.is_file():
+        return False
+    text = cmake.read_text('utf-8')
+    marker = '# AIDE: link BugpointPasses to the shared LLVM library'
+    if marker in text:
+        return False
+    pattern = r'(?ms)^add_llvm_library\(\s*BugpointPasses MODULE BUILDTREE_ONLY\n.*?^[ \t]*\)'
+    match = re.search(pattern, text)
+    if not match:
+        raise BuildError('unsupported historical BugpointPasses CMake target layout')
+    addition = (match.group(0) + '\n\n' + marker + '\n'
+                'if (LLVM_LINK_LLVM_DYLIB)\n'
+                '  target_link_libraries(BugpointPasses PRIVATE LLVM)\n'
+                'endif()')
+    cmake.write_text(text[:match.start()] + addition + text[match.end():], 'utf-8')
+    return True
+
+
 def _patch_legacy_lto_exports(source: Path):
     """Keep LLVM C disassembler symbols out of LTO's map when libLLVM owns them."""
     exports = source / 'llvm/tools/lto/lto.exports'
@@ -506,6 +527,8 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         build_patches.append('polly/lib/External/ppcg/print.c: include <isl/id.h> for ISL ID declarations')
     if _patch_legacy_hello_plugin(source):
         build_patches.append('llvm/lib/Transforms/Hello/CMakeLists.txt: skip build-tree Hello plugin on Android')
+    if _patch_legacy_bugpoint_plugin_link(source):
+        build_patches.append('llvm/tools/bugpoint-passes/CMakeLists.txt: link BugpointPasses to shared LLVM')
     if _patch_legacy_lto_exports(source):
         build_patches.append('llvm/tools/lto/lto.exports: use libLLVM exports for disassembler C API')
     if _patch_android_remarks_whole_archive(source):
