@@ -63,10 +63,10 @@
     "time": "2026-12-15T03:49:09+00:00"
   },
   "llvm-9.0.1": {
-    "attempts": 2,
+    "attempts": 3,
     "reason": "package 9.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase::grow_pod(void*, unsigned long, unsigned long)",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49453474541/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T03:56:07+00:00"
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523187470/attempts/1",
+    "status": "hold",
+    "time": "2026-12-15T11:32:22+00:00"
   }
 }
