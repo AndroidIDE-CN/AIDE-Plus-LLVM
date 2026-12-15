@@ -21,7 +21,9 @@ def reason(job):
     stage = job['name'].split(' / ')[-1] + ' / ' + ', '.join(steps)
     log = subprocess.run(['gh', 'api', '--allow-escape-sequences', f"repos/{REPO}/actions/jobs/{job['id']}/logs"],
                          capture_output=True, text=True, errors='replace', timeout=90)
-    for line in log.stdout.splitlines():
+    lines = log.stdout.splitlines()
+    failed = next((i for i, line in enumerate(lines) if 'FAILED:' in line), 0)
+    for line in lines[failed:]:
         line = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', line)
         if re.search(r'Error: |CMake Error |undefined reference|ninja: build stopped', line, re.I):
             return stage + ' — ' + re.sub(r'^\S+Z ', '', line)[:400]

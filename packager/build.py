@@ -118,6 +118,15 @@ def extract_source_tarball(archive: Path, destination: Path, root: str):
     return destination / root
 
 
+def _compat_headers(source):
+    signals = source / 'llvm/include/llvm/Support/Signals.h'
+    if signals.is_file():
+        text = signals.read_text('utf-8')
+        if 'uintptr_t' in text and not re.search(r'#include\s*<(cstdint|stdint.h)>', text):
+            return ' -include cstdint'
+    return ''
+
+
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -132,6 +141,7 @@ def _build_host_tablegens(source: Path, work: Path):
         "-DLLVM_ENABLE_PROJECTS=clang", "-DLLVM_TARGETS_TO_BUILD=X86",
         "-DLLVM_INCLUDE_TESTS=OFF", "-DLLVM_INCLUDE_EXAMPLES=OFF",
         "-DLLVM_INCLUDE_BENCHMARKS=OFF", "-DCMAKE_BUILD_TYPE=Release",
+        f'-DCMAKE_CXX_FLAGS={_compat_headers(source).strip()}',
     ])
     _run(["cmake", "--build", build, "--target", "llvm-tblgen", "clang-tblgen",
           "--parallel", str(max(2, min(os.cpu_count() or 2, 8)))])
@@ -208,7 +218,7 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
             f"-DCMAKE_INSTALL_PREFIX={prefix}", "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
             "-DCMAKE_POSITION_INDEPENDENT_CODE=ON", f"-DCMAKE_C_FLAGS={flags}",
-            f"-DCMAKE_CXX_FLAGS={flags}", f"-DLLVM_ENABLE_PROJECTS={';'.join(projects)}",
+            f"-DCMAKE_CXX_FLAGS={flags}{_compat_headers(source)}", f"-DLLVM_ENABLE_PROJECTS={';'.join(projects)}",
             "-DLLVM_TARGETS_TO_BUILD=AArch64;ARM;BPF;WebAssembly;X86;RISCV",
             "-DLLVM_HOST_TRIPLE=aarch64-linux-android28", "-DLLVM_PARALLEL_LINK_JOBS=1",
             "-DBOLT_ENABLE_RUNTIME=OFF", "-DCLANG_LINK_CLANG_DYLIB=ON", "-DLLVM_POLLY_LINK_INTO_TOOLS=ON",

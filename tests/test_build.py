@@ -3,10 +3,20 @@ import unittest
 from pathlib import Path
 
 from unittest.mock import patch
-from packager.build import _prepare_ollvm_source, _build_plugin_headers
+from packager.build import _prepare_ollvm_source, _build_plugin_headers, _compat_headers
 
 
 class OllvmBuildIntegrationTests(unittest.TestCase):
+    def test_signals_header_without_standard_declarations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            header = source / 'llvm/include/llvm/Support/Signals.h'
+            header.parent.mkdir(parents=True)
+            header.write_text('void CleanupOnSignal(uintptr_t);')
+            self.assertEqual(_compat_headers(source).strip(), '-include cstdint')
+            header.write_text('#include <cstdint>\nvoid CleanupOnSignal(uintptr_t);')
+            self.assertEqual(_compat_headers(source), '')
+
     def test_public_header_generators_are_discovered(self):
         targets = ('include/llvm/CodeGen/GenVT.inc: CUSTOM_COMMAND\n'
                    'include/llvm/Analysis/TargetLibraryInfo.inc: CUSTOM_COMMAND\n'
