@@ -56,7 +56,7 @@ def active_versions(repository):
     """Keep another release run's versions out of the queue until it finishes.
 
     A pending plan has no matrix jobs yet. Defer this scan rather than guess
-    its inputs; the next daily scan will discover any remaining packages.
+    its inputs; the next manual run will discover any remaining packages.
     """
     current = os.environ.get('GITHUB_RUN_ID', '')
     versions = set()

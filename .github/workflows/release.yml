@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       limit:
-        description: Maximum versions in an automatic batch
+        description: Maximum versions in a manual batch
         type: number
         default: 2
       rebuild:

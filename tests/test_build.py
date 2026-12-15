@@ -198,7 +198,7 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             from packager.build import _patch_android_remarks_whole_archive
             self.assertTrue(_patch_android_remarks_whole_archive(source))
             patched = cmake.read_text()
-            self.assertIn('if (ANDROID)\n  target_link_libraries(Remarks PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,LLVMRemarks>")\nendif()', patched)
+            self.assertIn('if (ANDROID)\n  target_link_libraries(Remarks PRIVATE "-Wl,--whole-archive" LLVMRemarks "-Wl,--no-whole-archive")\nendif()', patched)
             self.assertFalse(_patch_android_remarks_whole_archive(source))
 
     def test_llvm_9_plugin_uses_legacy_lower_switch_pass(self):

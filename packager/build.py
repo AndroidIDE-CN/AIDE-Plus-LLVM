@@ -263,7 +263,7 @@ def _patch_android_remarks_whole_archive(source: Path):
     addition = (
         anchor + '\n\n' + marker + '\n'
         'if (ANDROID)\n'
-        '  target_link_libraries(Remarks PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,LLVMRemarks>")\n'
+        '  target_link_libraries(Remarks PRIVATE "-Wl,--whole-archive" LLVMRemarks "-Wl,--no-whole-archive")\n'
         'endif()'
     )
     cmake.write_text(text.replace(anchor, addition, 1), 'utf-8')

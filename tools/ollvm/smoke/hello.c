@@ -1,4 +1,4 @@
-#include <stdio.h>
+extern int puts(const char *);
 
 static volatile unsigned input = 2;
 static volatile unsigned addend = 3;
