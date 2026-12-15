@@ -112,6 +112,8 @@ python3 -m packager smoke --out out --work .work-smoke
 
 查看 [Actions](../../actions/workflows/release.yml)、[失败记录](packager/failed.json) 和 [build-failure issues](../../issues?q=label%3Abuild-failure)。每个包失败后至少间隔 24 小时再试，累计 3 次失败后转 `hold`。同版本复用一个 issue，发布成功清除对应记录，全部解决后自动关闭。永久跳过需要在 `packager/initial-versions.json` 写明原因。手动指定版本可绕过冷却与暂停，已发布的资产需显式指定 `rebuild=true`。
 
+定时和手动 Actions 都会排除其他在途 Release run 中的版本，避免同版本重复构建。若其他 run 尚未产生版本矩阵，本次扫描延后到下一批；手动重试前应先等原 run 结束或取消。仅规划 job 增加 `actions: read` 来查询状态，本地可用 `plan --exclude-active` 执行同样检查。
+
 ```sh
 gh workflow run release.yml --ref main -f kind=llvm -f version=14.0.6
 gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuild=true

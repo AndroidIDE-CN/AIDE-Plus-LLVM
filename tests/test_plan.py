@@ -1,4 +1,5 @@
 import datetime as dt
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,3 +78,40 @@ class PlanTests(unittest.TestCase):
         for hours, attempts, expected in [(23, 1, False), (24, 1, True), (25, 2, True), (72, 3, False)]:
             record = dict(status='retry', time=(now - dt.timedelta(hours=hours)).isoformat(), attempts=attempts)
             self.assertEqual(plan.retry_due(record, now), expected)
+
+    def test_active_runs_skip_self_and_paginate_runs_and_jobs(self):
+        def api(path):
+            if '/workflows/' in path:
+                if 'status=in_progress&' not in path:
+                    return {'workflow_runs': []}
+                if path.endswith('&page=1'):
+                    return {'workflow_runs': [{'id': 7}] * 99 + [{'id': 8}]}
+                return {'workflow_runs': [{'id': 9}]}
+            if '/runs/8/' in path:
+                if path.endswith('&page=1'):
+                    return {'jobs': [{'name': 'plan'}] * 99 + [
+                        {'name': 'package (19.1.7, llvm) / package 19.1.7'}]}
+                return {'jobs': [{'name': 'package (18.1.8, ollvm) / publish 18.1.8'}]}
+            if '/runs/9/' in path:
+                return {'jobs': [{'name': 'package (14.0.6, llvm, ollvm) / native generators 14.0.6'}]}
+            self.fail('unexpected API request: ' + path)
+
+        with patch.dict(os.environ, {'GITHUB_RUN_ID': '7'}), patch.object(plan, 'api', side_effect=api):
+            self.assertEqual(plan.active_versions('owner/repo'), {'19.1.7', '18.1.8', '14.0.6'})
+
+    def test_active_versions_are_excluded_before_applying_limit_even_for_manual_force(self):
+        with patch.object(plan, 'active_versions', return_value={'19.1.7'}), \
+                patch.object(plan, 'public_releases', return_value=[]), \
+                patch.object(plan, 'latest_versions', return_value={'19.1.7', '18.1.8'}), \
+                patch.object(plan, 'llvm_release'):
+            self.assertEqual(plan.plan('llvm', limit=1, exclude_active=True),
+                             [dict(version='18.1.8', kinds=['llvm'])])
+            self.assertEqual(plan.plan('llvm', '19.1.7', force=True, exclude_active=True), [])
+
+    def test_unresolved_active_matrix_defers_without_discovery(self):
+        with patch.object(plan, 'api', side_effect=[{'workflow_runs': [{'id': 8}]},
+                                                   {'jobs': [{'name': 'plan'}]}]), \
+                patch.dict(os.environ, {'GITHUB_RUN_ID': '7'}), \
+                patch.object(plan, 'public_releases') as releases:
+            self.assertEqual(plan.plan(exclude_active=True), [])
+            releases.assert_not_called()

@@ -29,6 +29,7 @@ def main(argv=None):
     p.add_argument("--repository", default="")
     p.add_argument('--waiting', type=Path)
     p.add_argument("--force", action="store_true")
+    p.add_argument('--exclude-active', action='store_true', help='exclude versions in other active release runs')
     p = sub.add_parser("build", help="build LLVM and matching OLLVM for Android")
     p.add_argument("--version", required=True)
     p.add_argument("--kinds", default="llvm,ollvm")
@@ -53,7 +54,7 @@ def main(argv=None):
         if args.command == "plan":
             waiting = [] if args.waiting else None
             result = plan_module.plan(args.kind, args.version, args.limit, args.repository,
-                                      force=args.force, waiting=waiting)
+                                      force=args.force, waiting=waiting, exclude_active=args.exclude_active)
             if args.waiting:
                 args.waiting.write_text(json.dumps(waiting), 'utf-8')
             print(json.dumps(result, ensure_ascii=False))

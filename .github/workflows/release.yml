@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -53,7 +54,7 @@ jobs:
       - name: Plan stable upstream releases
         id: plan
         run: |
-          args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json)
+          args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json --exclude-active)
           if [[ -n "$PACKAGE_VERSION" ]]; then args+=(--version "$PACKAGE_VERSION"); fi
           if [[ "$PACKAGE_REBUILD" == "true" ]]; then args+=(--force); fi
           python3 -m packager plan "${args[@]}" | tee plan.json | tee -a "$GITHUB_STEP_SUMMARY"

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import plugin
 from .index import _download_json
-from .upstream import CONFIG, llvm_release, public_releases
+from .upstream import CONFIG, api, llvm_release, public_releases
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_ATTEMPTS = 3
@@ -52,10 +52,51 @@ def retry_due(record, now):
         now - dt.datetime.fromisoformat(record['time']) >= dt.timedelta(days=1))
 
 
-def plan(kind='all', version='', limit=2, repository='', force=False, waiting=None):
+def active_versions(repository):
+    """Keep another release run's versions out of the queue until it finishes.
+
+    A pending plan has no matrix jobs yet. Defer this scan rather than guess
+    its inputs; the next daily scan will discover any remaining packages.
+    """
+    current = os.environ.get('GITHUB_RUN_ID', '')
+    versions = set()
+    for status in ('in_progress', 'queued', 'requested', 'waiting', 'pending'):
+        page = 1
+        while True:
+            runs = api(f'repos/{repository}/actions/workflows/release.yml/runs'
+                       f'?branch=main&status={status}&per_page=100&page={page}')['workflow_runs']
+            for run in runs:
+                if str(run['id']) == current:
+                    continue
+                found = set()
+                job_page = 1
+                while True:
+                    jobs = api(f"repos/{repository}/actions/runs/{run['id']}/jobs"
+                               f'?filter=latest&per_page=100&page={job_page}')['jobs']
+                    for job in jobs:
+                        match = re.match(r'^package \(([0-9]+\.[0-9]+\.[0-9]+), [^)]+\) / ', job['name'])
+                        if match:
+                            found.add(match[1])
+                    if len(jobs) < 100:
+                        break
+                    job_page += 1
+                if not found:
+                    print(f"release run {run['id']}: 等待在途规划完成", file=sys.stderr)
+                    return None
+                versions.update(found)
+            if len(runs) < 100:
+                break
+            page += 1
+    return versions
+
+
+def plan(kind='all', version='', limit=2, repository='', force=False, waiting=None, exclude_active=False):
     if kind not in ('all', 'llvm', 'ollvm'):
         raise ValueError('kind must be all, llvm, or ollvm')
     repository = repository or os.environ.get('GITHUB_REPOSITORY') or CONFIG['repository']
+    active = active_versions(repository) if exclude_active else set()
+    if active is None:
+        return []
     published = {r['tag_name']: r for r in public_releases(repository) if not r.get('prerelease')}
     installed = {tag[5:] for tag in published if re.fullmatch(r'llvm-[0-9]+\.[0-9]+\.[0-9]+', tag)}
     if version:
@@ -74,6 +115,9 @@ def plan(kind='all', version='', limit=2, repository='', force=False, waiting=No
     heads = None
     queue = []
     for value in versions:
+        if value in active:
+            print(f'LLVM {value}: 已有在途构建，本次不重复入队', file=sys.stderr)
+            continue
         if not version and value in skip:
             continue
         major = _version_key(value)[0]
