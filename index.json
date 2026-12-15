@@ -3,6 +3,29 @@
   "repository": "AndroidIDE-CN/AIDE-Plus-LLVM",
   "packages": [
     {
+      "id": "llvm-23.1.8",
+      "kind": "llvm",
+      "version": "23.1.8",
+      "label": "LLVM 23.1.8 · Clang 23",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-23.1.8/llvm-23.1.8-aarch64-linux-android.tar.xz",
+      "sha256": "6cbb9c3e0e8c216a4d0303feaa675b803d5bfc60e3c7b2fbcd3d77da3f524b13",
+      "size": 112121452,
+      "archiveRoot": "llvm-23.1.8",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 519679478,
+      "prerelease": false,
+      "source": "LLVM 23.1.8 official source release (2026-12-15)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz",
+        "sha256": "3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433"
+      },
+      "build": {
+        "packager": "e2d8b84cfb7c7d332b2eb933ce72cdfd03dc7c3b",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "llvm-23.1.7",
       "kind": "llvm",
       "version": "23.1.7",
