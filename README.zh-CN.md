@@ -123,9 +123,9 @@ gh run list --workflow release.yml
 如果 LLVM 已打包并通过 ELF 检查，只因冒烟脚本问题未发布，修好脚本后可显式复用原 run 的产物，省去重新编译：
 
 ```sh
-gh workflow run release.yml --ref main -f kind=llvm -f version=10.0.1 -f artifact_run=49565587950
+gh workflow run release.yml --ref main -f kind=llvm -f version=10.0.1 -f artifact_run=49565587950 -f rebuild=true
 ```
 
-`artifact_run` 只用于指定的单个 LLVM 版本，来源必须是本仓库 `main` 的已完成手动 Release run，且对应版本打包和 ELF job 成功、产物尚未过期（保存 7 天）。恢复流程核对摘要，重新执行当前 ELF、原生 arm64 bionic 冒烟和发布门禁，保留产物原有构建 commit。没有后续批次自动派发；LLVM 发布后需手动运行同版 OLLVM。
+`artifact_run` 只用于指定的单个 LLVM 版本，来源必须是本仓库 `main` 的已完成手动 Release run，且对应版本打包和 ELF job 成功、产物尚未过期（保存 7 天）。恢复流程核对摘要，重新执行当前 ELF、原生 arm64 bionic 冒烟和发布门禁，保留产物原有构建 commit。若失败原因已解决但该版本现已发布，再跑时同时指定 `rebuild=true`。没有后续批次自动派发；LLVM 发布后需手动运行同版 OLLVM。
 
 仓库打包脚本采用 MIT 许可证。LLVM 与 OLLVM 上游许可全文、源码 commit、来源链接与改动说明随各自包一起提供。

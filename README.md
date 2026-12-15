@@ -122,9 +122,9 @@ gh run list --workflow release.yml
 When an LLVM build and ELF verification succeeded but a smoke script prevented publication, explicitly reuse its artifacts after fixing the script:
 
 ```sh
-gh workflow run release.yml --ref main -f kind=llvm -f version=10.0.1 -f artifact_run=49565587950
+gh workflow run release.yml --ref main -f kind=llvm -f version=10.0.1 -f artifact_run=49565587950 -f rebuild=true
 ```
 
-`artifact_run` requires one explicit LLVM version and a completed manual Release run on this repository's `main`, with successful package and ELF jobs and unexpired artifacts (retained for seven days). Recovery checks digests and reruns the current ELF, native arm64 bionic smoke and publication gates while preserving the original build commit. No workflow dispatches another batch; run the matching OLLVM workflow manually after publishing LLVM.
+`artifact_run` requires one explicit LLVM version and a completed manual Release run on this repository's `main`, with successful package and ELF jobs and unexpired artifacts (retained for seven days). Recovery checks digests and reruns the current ELF, native arm64 bionic smoke and publication gates while preserving the original build commit. Add `rebuild=true` if the package was already published. No workflow dispatches another batch; run the matching OLLVM workflow manually after publishing LLVM.
 
 Packaging scripts use the MIT license. Each archive carries the upstream licenses, source commit, source URLs, and build notes.
