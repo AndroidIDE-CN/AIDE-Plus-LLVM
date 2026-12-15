@@ -187,6 +187,26 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             self.assertIn('if (ANDROID)\n  target_link_libraries(Remarks PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,LLVMRemarks>")\nendif()', patched)
             self.assertFalse(_patch_android_remarks_whole_archive(source))
 
+    def test_legacy_android_bolt_links_private_target_description_libraries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / 'bolt/tools/driver/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            for target in ('X86', 'AArch64'):
+                target_cmake = source / f'bolt/lib/Target/{target}/CMakeLists.txt'
+                target_cmake.parent.mkdir(parents=True)
+                target_cmake.write_text('set(LLVM_LINK_COMPONENTS ' + target + 'Desc)\n')
+            cmake.write_text('set(LLVM_LINK_COMPONENTS X86 AArch64)\n'
+                             'add_bolt_tool(llvm-bolt llvm-bolt.cpp)\n'
+                             'target_link_libraries(llvm-bolt PRIVATE LLVMBOLTProfile)\n'
+                             'set(_targets X86Desc AArch64Desc)\n')
+            from packager.build import _patch_legacy_android_bolt_target_libraries
+            self.assertTrue(_patch_legacy_android_bolt_target_libraries(source))
+            patched = cmake.read_text()
+            self.assertIn('foreach(_aide_bolt_arch_library LLVMX86Desc LLVMAArch64Desc)', patched)
+            self.assertIn('target_link_libraries(llvm-bolt PRIVATE ${_aide_bolt_arch_library})', patched)
+            self.assertFalse(_patch_legacy_android_bolt_target_libraries(source))
+
     def test_llvm_9_plugin_uses_legacy_lower_switch_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
