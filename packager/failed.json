@@ -7,11 +7,11 @@
     "time": "2026-12-15T13:14:15+00:00"
   },
   "llvm-11.1.0": {
-    "attempts": 3,
-    "reason": "package 11.1.0 / Build authenticated LLVM packages — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-11.1.0.src/polly/lib/External/ppcg/print.c:54:7: error: call to undeclared function 'isl_id_alloc'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523199614/attempts/1",
+    "attempts": 4,
+    "reason": "package 11.1.0 / Build authenticated LLVM packages — ld.lld: error: version script assignment of 'LLVM_11' to symbol 'LLVMCreateDisasm' failed: symbol not defined",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49541671605/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T11:43:49+00:00"
+    "time": "2026-12-15T13:28:10+00:00"
   },
   "llvm-12.0.1": {
     "attempts": 3,
