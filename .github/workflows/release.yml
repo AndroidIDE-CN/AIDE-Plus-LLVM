@@ -11,7 +11,7 @@ on:
         options: [all, llvm, ollvm]
         default: all
       version:
-        description: Official LLVM version (empty selects the initial backfill)
+        description: Official LLVM version (empty scans all stable majors)
         type: string
         default: ""
       limit:
@@ -36,9 +36,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      waiting: ${{ steps.plan.outputs.waiting }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
       GH_TOKEN: ${{ github.token }}
@@ -53,12 +53,13 @@ jobs:
       - name: Plan stable upstream releases
         id: plan
         run: |
-          args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA")
+          args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json)
           if [[ -n "$PACKAGE_VERSION" ]]; then args+=(--version "$PACKAGE_VERSION"); fi
           if [[ "$PACKAGE_REBUILD" == "true" ]]; then args+=(--force); fi
           python3 -m packager plan "${args[@]}" | tee plan.json | tee -a "$GITHUB_STEP_SUMMARY"
           matrix=$(python3 -c 'import json; print(json.dumps(json.load(open("plan.json")), separators=(",", ":")))')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "waiting=$(cat waiting.json)" >> "$GITHUB_OUTPUT"
 
   package:
     needs: plan
@@ -74,6 +75,63 @@ jobs:
     with:
       version: ${{ matrix.version }}
       kinds: ${{ join(matrix.kinds, ',') }}
+
+  outcomes:
+    needs: [plan, package]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: llvm-outcomes
+      queue: max
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_MATRIX: ${{ needs.plan.outputs.matrix }}
+      WAITING: ${{ needs.plan.outputs.waiting }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Record failures and clear successful retries
+        run: |
+          gh auth setup-git --hostname github.com
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 -m packager.outcomes record
+          git add packager/failed.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'chore: 更新 LLVM 构建失败与等待状态'
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+  issues:
+    needs: outcomes
+    if: ${{ !cancelled() && needs.outcomes.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: llvm-issues
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Reconcile build-failure issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m packager.outcomes issues
 
   index:
     needs: [plan, package]

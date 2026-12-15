@@ -1,147 +1,105 @@
-"""Plan initial backfill and newly published official LLVM stable releases."""
+"""Queue stable LLVM releases and plugins for all installed versions."""
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
 import sys
-import urllib.request
 from pathlib import Path
 
-from .upstream import CONFIG, api, llvm_release
+from . import plugin
+from .index import _download_json
+from .upstream import CONFIG, llvm_release, public_releases
 
 ROOT = Path(__file__).resolve().parent.parent
-AUTO_FROM = "2026-12-14T00:00:00Z"
+MAX_ATTEMPTS = 3
 
 
 def _version_key(value):
-    return tuple(int(part) for part in value.split("."))
+    return tuple(map(int, value.split('.')))
 
 
-def _published_tags(repository):
-    existing = set()
-    for page in range(1, 6):
-        items = api(f"repos/{repository}/releases?per_page=100&page={page}")
-        for item in items:
-            if not item.get('draft'):
-                existing.add(item.get("tag_name", ""))
-        if len(items) < 100:
-            break
-    return existing
+def latest_versions():
+    versions = {}
+    for release in public_releases(CONFIG['upstream']):
+        match = re.fullmatch(r'llvmorg-([0-9]+\.[0-9]+\.[0-9]+)', release['tag_name'])
+        if not match or release.get('prerelease'):
+            continue
+        version = match[1]
+        major = _version_key(version)[0]
+        if major >= 9 and _version_key(version) > _version_key(versions.get(major, '0')):
+            versions[major] = version
+    if not versions:
+        raise ValueError('upstream did not report stable releases')
+    return set(versions.values())
 
 
-def _failed_on_same_commit(repository, version, commit_sha):
-    if not commit_sha:
+def _current(release, version, heads):
+    asset = next((a for a in release['assets'] if a['name'] == f'ollvm-{version}.json'), None)
+    if not asset:
         return False
-    try:
-        runs = api(f"repos/{repository}/actions/runs?branch=main&per_page=100")
-        for run in runs.get("workflow_runs", []):
-            if run.get("head_sha") != commit_sha or run.get("conclusion") != "failure":
-                continue
-            jobs = api(f"repos/{repository}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
-            for job in jobs:
-                name = job.get("name", "")
-                if job.get("conclusion") == "failure" and version in name and \
-                        any(marker in name.lower() for marker in ("package", "bionic-smoke", "publish")):
-                    return True
-    except Exception as error:
-        print(f"warning: could not check previous failed builds: {error}", file=sys.stderr)
-    return False
+    source = _download_json(asset['browser_download_url'])['source']
+    observed = [(source.get('pluginRepository'), source.get('pluginBranch'), source.get('pluginCommit'))]
+    observed.extend((s['repository'], s['branch'], s['commit']) for s in source.get('pluginAdditionalSources', []))
+    return observed == [(plugin.PLUGIN['repository'], b, heads[b]) for b in plugin.branches(_version_key(version)[0])]
 
 
-def _latest_stable_versions():
-    releases = api(f"repos/{CONFIG['upstream']}/releases?per_page=100&page=1")
-    versions = []
-    for release in releases:
-        match = re.fullmatch(r"llvmorg-(\d+\.\d+\.\d+)", release.get("tag_name", ""))
-        if match and not release.get("draft") and not release.get("prerelease"):
-            versions.append(match.group(1))
-    return sorted(set(versions), key=_version_key, reverse=True), releases
+def retry_due(record, now):
+    return not record or record['status'] == 'waiting' or (
+        record['attempts'] < MAX_ATTEMPTS and
+        now - dt.datetime.fromisoformat(record['time']) >= dt.timedelta(days=1))
 
 
-def _published_ollvm_commit(repository, version):
-    try:
-        release = api(f"repos/{repository}/releases/tags/ollvm-{version}")
-        asset = next((item for item in release.get("assets", [])
-                      if item.get("name") == f"ollvm-{version}.json"), None)
-        if not asset:
-            return ""
-        request = urllib.request.Request(asset["browser_download_url"],
-                                         headers={"User-Agent": "AIDE-Plus-LLVM planner"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            manifest = json.load(response)
-        return manifest.get("source", {}).get("pluginCommit", "")
-    except Exception as error:
-        raise RuntimeError(f"cannot confirm current OLLVM source for {version}: {error}") from error
-
-
-def plan(kind="all", version="", limit=2, repository="", commit_sha="", force=False):
-    if kind not in ("all", "llvm", "ollvm"):
-        raise ValueError("kind must be all, llvm, or ollvm")
-    repository = repository or os.environ.get("GITHUB_REPOSITORY") or CONFIG["repository"]
-    wanted_kinds = ("llvm", "ollvm") if kind == "all" else (kind,)
-    published = _published_tags(repository)
-    minimum_ollvm = CONFIG["ollvm"]["minimum_llvm_major"]
+def plan(kind='all', version='', limit=2, repository='', force=False, waiting=None):
+    if kind not in ('all', 'llvm', 'ollvm'):
+        raise ValueError('kind must be all, llvm, or ollvm')
+    repository = repository or os.environ.get('GITHUB_REPOSITORY') or CONFIG['repository']
+    published = {r['tag_name']: r for r in public_releases(repository) if not r.get('prerelease')}
+    installed = {tag[5:] for tag in published if re.fullmatch(r'llvm-[0-9]+\.[0-9]+\.[0-9]+', tag)}
     if version:
         llvm_release(version, require_source=False)
-        if "ollvm" in wanted_kinds and int(version.split(".", 1)[0]) < minimum_ollvm:
-            if kind == "ollvm":
-                raise ValueError(f"eshard/obfuscator-llvm requires LLVM {minimum_ollvm} or newer")
-            wanted_kinds = ("llvm",)
-        missing = [package_kind for package_kind in wanted_kinds
-                   if force or f"{package_kind}-{version}" not in published]
-        if kind == 'ollvm' and f'llvm-{version}' not in published:
+        if kind == 'ollvm' and version not in installed:
             raise ValueError('Publish the matching LLVM first or select all')
-        return [{"version": version, "kinds": missing}] if missing else []
-    versions, recent = _latest_stable_versions()
-    if not versions:
-        raise ValueError("upstream did not report a stable LLVM release")
-    latest_version = versions[0]
-    initial = json.loads((ROOT / "packager/initial-versions.json").read_text("utf-8"))
-    candidates = []
-    for item in initial:
-        if item.get("skipAutomatic"):
-            print(f"skipping {item['version']}: {item.get('reason', 'marked skipAutomatic')}", file=sys.stderr)
+        wanted = {version}
+    else:
+        wanted = latest_versions()
+    failures = json.loads((ROOT / 'packager/failed.json').read_text('utf-8'))
+    skip = {i['version'] for i in json.loads((ROOT / 'packager/initial-versions.json').read_text('utf-8'))
+            if i.get('skipAutomatic')}
+    now = dt.datetime.now(dt.timezone.utc)
+    versions = sorted(wanted if version else wanted | installed, key=_version_key, reverse=True)
+    supported = plugin.supported_major(_version_key(versions[0])[0]) if kind != 'llvm' else 0
+    heads = None
+    queue = []
+    for value in versions:
+        if not version and value in skip:
             continue
-        value = item["version"]
-        candidate_kinds = [package_kind for package_kind in wanted_kinds
-                           if package_kind == "llvm" or
-                           (package_kind == "ollvm" and value == latest_version
-                            and int(value.split(".", 1)[0]) >= minimum_ollvm)]
-        missing = [package_kind for package_kind in candidate_kinds
-                   if force or f"{package_kind}-{value}" not in published]
-        if missing:
-            candidates.append({"version": value, "kinds": missing})
-    for release in recent:
-        match = re.fullmatch(r"llvmorg-(\d+\.\d+\.\d+)", release.get("tag_name", ""))
-        if not match or release.get("draft") or release.get("prerelease"):
-            continue
-        value = match.group(1)
-        if release.get("published_at", "") < AUTO_FROM:
-            continue
-        candidate_kinds = [package_kind for package_kind in wanted_kinds
-                           if package_kind == "llvm" or
-                           (package_kind == "ollvm" and value == latest_version
-                            and int(value.split(".", 1)[0]) >= minimum_ollvm)]
-        missing = [package_kind for package_kind in candidate_kinds
-                   if f"{package_kind}-{value}" not in published]
-        if missing:
-            candidates.append({"version": value, "kinds": missing})
-    by_version = {}
-    for item in candidates:
-        by_version.setdefault(item["version"], set()).update(item["kinds"])
-    if "ollvm" in wanted_kinds and _version_key(latest_version)[0] >= minimum_ollvm:
-        current_plugin = api(f"repos/{CONFIG['ollvm']['repository']}/commits/{CONFIG['ollvm']['branch']}")["sha"]
-        if force or f"ollvm-{latest_version}" not in published or \
-                _published_ollvm_commit(repository, latest_version) != current_plugin:
-            by_version.setdefault(latest_version, set()).add("ollvm")
-    if kind == 'ollvm' and f'llvm-{latest_version}' not in published:
-        by_version.pop(latest_version, None)
-    candidates = [{"version": value, "kinds": sorted(missing)} for value, missing in by_version.items()]
-    candidates = sorted(candidates, key=lambda item: _version_key(item["version"]), reverse=True)
-    if commit_sha:
-        candidates = [item for item in candidates
-                      if not _failed_on_same_commit(repository, item["version"], commit_sha)]
-    return candidates[:min(2, max(1, int(limit)))]
-
+        major = _version_key(value)[0]
+        kinds = []
+        if kind != 'ollvm' and value in wanted and (force or value not in installed):
+            if version or retry_due(failures.get('llvm-' + value), now):
+                kinds.append('llvm')
+        # Schedule the compiler independently. The next scan picks up its plugin
+        # from the real public archive, even after a newer patch supersedes it.
+        if kind != 'llvm' and (value in installed or (version and kinds)):
+            tag = 'ollvm-' + value
+            if not plugin.branches(major) or major > supported:
+                if tag not in published:
+                    print(f'{tag}: 等待上游分支支持', file=sys.stderr)
+                    if waiting is not None:
+                        waiting.append(value)
+                if version and kind == 'ollvm' and waiting is None:
+                    raise ValueError('等待上游分支支持')
+            elif version or retry_due(failures.get(tag), now):
+                if force or tag not in published:
+                    kinds.append('ollvm')
+                elif not version:
+                    if heads is None:
+                        heads = plugin.heads()
+                    if not _current(published[tag], value, heads):
+                        kinds.append('ollvm')
+        if kinds:
+            queue.append({'version': value, 'kinds': kinds})
+    return queue[:min(4, max(1, int(limit)))]

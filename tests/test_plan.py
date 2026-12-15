@@ -1,75 +1,66 @@
-import json
-import tempfile
+import datetime as dt
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-from packager import plan as planner
+from packager import plan, plugin, upstream
+
+
+def release(tag):
+    return {'tag_name': tag, 'assets': [{'name': tag + '.json', 'browser_download_url': 'https://example.org'}]}
 
 
 class PlanTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        (self.root / "packager").mkdir()
-        (self.root / "packager/initial-versions.json").write_text(
-            json.dumps([{"version": "22.1.8"}, {"version": "23.1.7"}]), encoding="utf-8")
-
-    def test_skips_versions_marked_as_automatic_backfill_failures(self):
-        (self.root / "packager/initial-versions.json").write_text(
-            json.dumps([{"version": "8.0.1", "skipAutomatic": True, "reason": "old host incompatibility"},
-                        {"version": "23.1.7"}]), encoding="utf-8")
-        releases = [{"tag_name": "llvmorg-23.1.7", "published_at": "2026-12-15T00:00:00Z"}]
-        with patch.object(planner, "ROOT", self.root), \
-                patch.object(planner, "_published_tags", return_value=set()), \
-                patch.object(planner, "_latest_stable_versions", return_value=(["23.1.7"], releases)), \
-                patch.object(planner, "api", return_value={"sha": "plugin-current"}), \
-                patch.object(planner, "_published_ollvm_commit", return_value=""):
-            result = planner.plan("llvm", limit=5, repository="owner/repo")
-        self.assertEqual([item["version"] for item in result], ["23.1.7"])
-
-    def test_manual_version_selects_only_missing_requested_packages(self):
-        with patch.object(planner, "ROOT", self.root), \
-                patch.object(planner, "_published_tags", return_value={"llvm-23.1.7"}), \
-                patch.object(planner, "llvm_release", return_value={"version": "23.1.7"}):
-            result = planner.plan("all", "23.1.7", repository="owner/repo")
-        self.assertEqual(result, [{"version": "23.1.7", "kinds": ["ollvm"]}])
+    def test_paginate_stable_versions(self):
+        first = [release('llvmorg-10.0.1')] * 100
+        second = [release('llvmorg-' + v) for v in ['8.0.1', '9.0.1', '10.0.0', '10.0.12', '99.0.0-rc1']]
+        second += [dict(release('llvmorg-11.0.0'), draft=True), dict(release('llvmorg-12.0.0'), prerelease=True)]
+        with patch.object(upstream, 'api', side_effect=[first, second]):
+            self.assertEqual(plan.latest_versions(), {'9.0.1', '10.0.12'})
 
     def test_backfill_is_newest_first_and_limited(self):
-        releases = [
-            {"tag_name": "llvmorg-23.1.7", "published_at": "2026-12-02T00:00:00Z"},
-            {"tag_name": "llvmorg-24.1.0-rc1", "published_at": "2026-12-13T00:00:00Z"},
-            {"tag_name": "llvmorg-24.1.0", "published_at": "2026-12-15T00:00:00Z"},
-        ]
-        with patch.object(planner, "ROOT", self.root), \
-                patch.object(planner, "_published_tags", return_value=set()), \
-                patch.object(planner, "_latest_stable_versions", return_value=(["24.1.0", "23.1.7"], releases)), \
-                patch.object(planner, "api", return_value={"sha": "plugin-current"}), \
-                patch.object(planner, "_published_ollvm_commit", return_value=""):
-            result = planner.plan("all", limit=2, repository="owner/repo")
-        self.assertEqual(result, [
-            {"version": "24.1.0", "kinds": ["llvm", "ollvm"]},
-            {"version": "23.1.7", "kinds": ["llvm"]},
-        ])
+        versions = {'9.0.1', '10.0.1', '15.0.7', '23.1.12', '23.1.1'}
+        with patch.object(plan, 'public_releases', return_value=[]), patch.object(plan, 'latest_versions', return_value=versions):
+            self.assertEqual(plan.plan(limit=2), [dict(version='23.1.12', kinds=['llvm']),
+                                                 dict(version='23.1.1', kinds=['llvm'])])
+            self.assertEqual(len(plan.plan(limit=100)), 4)
 
-    def test_same_commit_failures_are_not_retried_automatically(self):
-        with patch.object(planner, "ROOT", self.root), \
-                patch.object(planner, "_published_tags", return_value=set()), \
-                patch.object(planner, "_latest_stable_versions", return_value=(["23.1.7"], [])), \
-                patch.object(planner, "_failed_on_same_commit", side_effect=lambda repo, version, sha: version == "23.1.7"):
-            result = planner.plan("llvm", limit=3, repository="owner/repo", commit_sha="deadbeef")
-        self.assertEqual(result, [{"version": "22.1.8", "kinds": ["llvm"]}])
+    def test_manual_version_selects_only_missing_requested_packages(self):
+        with patch.object(plan, 'public_releases', return_value=[release('llvm-15.0.7')]), patch.object(plan, 'llvm_release'):
+            self.assertEqual(plan.plan('all', '15.0.7'), [dict(version='15.0.7', kinds=['ollvm'])])
+            with self.assertRaisesRegex(ValueError, 'matching LLVM'):
+                plan.plan('ollvm', '18.1.8')
 
-    def test_plugin_commit_change_rebuilds_only_latest_ollvm(self):
-        with patch.object(planner, "ROOT", self.root), \
-                patch.object(planner, "_published_tags", return_value={"ollvm-23.1.7", "llvm-23.1.7"}), \
-                patch.object(planner, "_latest_stable_versions", return_value=(["23.1.7"], [])), \
-                patch.object(planner, "api", return_value={"sha": "plugin-current"}), \
-                patch.object(planner, "_published_ollvm_commit", return_value="plugin-old"):
-            result = planner.plan("ollvm", repository="owner/repo")
-        self.assertEqual(result, [{"version": "23.1.7", "kinds": ["ollvm"]}])
+    def test_older_patches_stay_eligible_for_rebuild(self):
+        releases = [release(tag) for tag in ['llvm-23.1.7', 'llvm-18.1.5', 'ollvm-18.1.5', 'llvm-14.0.6']]
+        with patch.object(plan, 'public_releases', return_value=releases), \
+                patch.object(plan, 'latest_versions', return_value={'23.1.7', '18.1.8'}), \
+                patch.object(plugin, 'heads', return_value={'main': 'a', plugin.PLUGIN['legacy_branch']: 'b'}), \
+                patch.object(plan, '_download_json', return_value={'source': {'pluginCommit': 'b'}}):
+            self.assertEqual(plan.plan('ollvm', limit=4), [dict(version=v, kinds=['ollvm'])
+                                                         for v in ['23.1.7', '18.1.5', '14.0.6']])
 
+    def test_supplement_changes_rebuild_plugin(self):
+        src = dict(pluginRepository=plugin.PLUGIN['repository'], pluginBranch=plugin.PLUGIN['legacy_branch'],
+                   pluginCommit='old', pluginAdditionalSources=[dict(repository=plugin.PLUGIN['repository'],
+                                                                     branch='main', commit='original')])
+        with patch.object(plan, '_download_json', return_value={'source': src}):
+            heads = {plugin.PLUGIN['legacy_branch']: 'old', 'main': 'original'}
+            self.assertTrue(plan._current(release('ollvm-14.0.6'), '14.0.6', heads))
+            heads['main'] = 'changed'
+            self.assertFalse(plan._current(release('ollvm-14.0.6'), '14.0.6', heads))
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_unsupported_major_waits_without_blocking_llvm(self):
+        with patch.object(plan, 'latest_versions', return_value={'24.1.0', '25.1.0'}), \
+                patch.object(plan, 'public_releases', return_value=[release('llvm-24.1.0')]), \
+                patch.object(plugin, 'api', return_value=[]) as commits:
+            waiting = []
+            self.assertEqual(plan.plan(waiting=waiting), [dict(version='25.1.0', kinds=['llvm'])])
+            self.assertEqual(waiting, ['24.1.0'])
+            commits.return_value = [{'commit': {'message': 'upgrade: (llvm 24) support new API'}}]
+            self.assertEqual(plan.plan('ollvm'), [dict(version='24.1.0', kinds=['ollvm'])])
+
+    def test_retry_interval_and_limit(self):
+        now = dt.datetime.now(dt.timezone.utc)
+        for hours, attempts, expected in [(23, 1, False), (24, 1, True), (25, 2, True), (72, 3, False)]:
+            record = dict(status='retry', time=(now - dt.timedelta(hours=hours)).isoformat(), attempts=attempts)
+            self.assertEqual(plan.retry_due(record, now), expected)

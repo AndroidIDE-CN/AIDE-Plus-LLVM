@@ -1,13 +1,3 @@
 [
-  {"version": "8.0.1", "from": "r20b / Clang 8", "skipAutomatic": true, "reason": "LLVM 8.0.1 fails the modern host C++11 build in MicrosoftDemangleNodes.h (missing transitive standard headers and incompatible declarations); verified in WSL with CMake/Ninja."},
-  {"version": "9.0.1", "from": "r21e / Clang 9"},
-  {"version": "11.1.0", "from": "r22b / Clang 11"},
-  {"version": "12.0.1", "from": "r23c / Clang 12"},
-  {"version": "14.0.6", "from": "r24 and r25c / Clang 14"},
-  {"version": "17.0.6", "from": "r26d / Clang 17"},
-  {"version": "18.1.8", "from": "r27d / Clang 18"},
-  {"version": "19.1.7", "from": "r28c / Clang 19"},
-  {"version": "21.1.8", "from": "r29 and r30 / Clang 21"},
-  {"version": "22.1.8", "from": "new LLVM major"},
-  {"version": "23.1.7", "from": "latest stable LLVM at repository setup"}
+  {"version": "8.0.1", "from": "r20b / Clang 8", "skipAutomatic": true, "reason": "LLVM 8.0.1 fails the modern host C++11 build in MicrosoftDemangleNodes.h (missing transitive standard headers and incompatible declarations); verified in WSL with CMake/Ninja."}
 ]
