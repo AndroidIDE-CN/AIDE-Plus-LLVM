@@ -21,11 +21,11 @@
     "time": "2026-12-15T14:02:44+00:00"
   },
   "llvm-13.0.1": {
-    "attempts": 3,
-    "reason": "package 13.0.1 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase<unsigned int>::grow_pod(void*, unsigned long, unsigned long)",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523210029/attempts/1",
+    "attempts": 4,
+    "reason": "package 13.0.1 / Build authenticated LLVM packages — ld.lld: error: version script assignment of 'LLVM_13' to symbol 'LLVMRemarkStringGetData' failed: symbol not defined",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49552492501/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T12:02:36+00:00"
+    "time": "2026-12-15T14:27:17+00:00"
   },
   "llvm-14.0.6": {
     "attempts": 2,
