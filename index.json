@@ -210,6 +210,29 @@
       }
     },
     {
+      "id": "llvm-14.0.6",
+      "kind": "llvm",
+      "version": "14.0.6",
+      "label": "LLVM 14.0.6 · Clang 14",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-14.0.6/llvm-14.0.6-aarch64-linux-android.tar.xz",
+      "sha256": "e16639a1d0c4192d389cc958f900cc056e6673599048c92c2c2f8f86a3c05bb1",
+      "size": 57363824,
+      "archiveRoot": "llvm-14.0.6",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 286673746,
+      "prerelease": false,
+      "source": "LLVM 14.0.6 official source release (2022-06-25)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-14.0.6/llvm-project-14.0.6.src.tar.xz",
+        "sha256": "8b3cfd7bc695bd6cea0f37f53f0981f34f87496e79e2529874fd03a2f9dd3a8a"
+      },
+      "build": {
+        "packager": "62f9f8bfab6d100691562236413a855715a774fb",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "llvm-13.0.1",
       "kind": "llvm",
       "version": "13.0.1",
