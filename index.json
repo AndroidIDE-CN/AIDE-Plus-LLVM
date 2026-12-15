@@ -611,6 +611,30 @@
         "packager": "9bcf0638522f844f8d2b55dfdd2d07011cd2c2d3",
         "date": "2026-12-15"
       }
+    },
+    {
+      "id": "ollvm-9.0.1",
+      "kind": "ollvm",
+      "version": "9.0.1",
+      "label": "OLLVM 9.0.1 · LLVM pass plugin",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/ollvm-9.0.1/ollvm-9.0.1-aarch64-linux-android.tar.xz",
+      "sha256": "b5bd304fcfda8c0916d425dcf77e9c202442c87b35e047c4352d8e4334e4cf84",
+      "size": 92108,
+      "archiveRoot": "ollvm-9.0.1",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 832578,
+      "prerelease": false,
+      "source": "eshard/obfuscator-llvm:fix-build-llvm-15-16@25ad72bf72d8c9522c21f74101daa78e47b17c19 + eshard/obfuscator-llvm:main@ad26aa21b90cc5c5118d32114b674d1455f54168 based on LLVM 9.0.1",
+      "upstream": {
+        "url": "https://codeload.github.com/eshard/obfuscator-llvm/tar.gz/25ad72bf72d8c9522c21f74101daa78e47b17c19",
+        "sha256": "0456d9183a724a481ab580c9e359d6172d3d86fbd5fd2b4a465c00875edfbaf1",
+        "commit": "25ad72bf72d8c9522c21f74101daa78e47b17c19"
+      },
+      "build": {
+        "packager": "c2451ff305fa8ab8ab2ee91067928ef34996a416",
+        "date": "2026-12-15"
+      }
     }
   ]
 }
