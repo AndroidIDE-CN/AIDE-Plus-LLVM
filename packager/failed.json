@@ -1,10 +1,10 @@
 {
   "llvm-10.0.1": {
-    "attempts": 7,
-    "reason": "bionic-smoke 10.0.1 / Run tools in Termux bionic and link a native executable — /ndk/sysroot/usr/include/stdio.h:62:29: error: expected ')'",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49565587950/attempts/1",
+    "attempts": 8,
+    "reason": "bionic-smoke 10.0.1 / Run tools in Termux bionic and link a native executable — ld.lld: error: unable to find library -lgcc",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49589511084/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T15:25:25+00:00"
+    "time": "2026-12-15T16:29:07+00:00"
   },
   "llvm-11.1.0": {
     "attempts": 6,
