@@ -204,10 +204,9 @@ def _use_builtin_polly(source: Path):
     if not path.is_file():
         return False
     text = path.read_text('utf-8')
-    condition = re.compile(r'if\s*\(([^\n]*LLVM_ENABLE_PIC[^\n]*)\)')
-    guards = [match for match in condition.finditer(text)
-              if 'WIN32' in match[1] and 'add_custom_target(LLVMPolly)' in text[match.end():]
-              and 'add_polly_loadable_module(LLVMPolly' in text[match.end():]]
+    condition = re.compile(r'(?m)^if\s*\(([^\n]*)\)\n'
+                           r'(?=(?:[ \t]*#[^\n]*\n)*[ \t]*add_custom_target\(LLVMPolly\))')
+    guards = list(condition.finditer(text))
     if 'add_polly_loadable_module(LLVMPolly' not in text or len(guards) != 1:
         return False
     exports = source / 'polly/cmake/CMakeLists.txt'
@@ -218,9 +217,9 @@ def _use_builtin_polly(source: Path):
         path.write_text(text, 'utf-8')
     if exports.is_file():
         config = exports.read_text('utf-8')
-        export_guards = [match for match in condition.finditer(config)
-                         if 'WIN32' in match[1] and 'LLVM_ENABLE_PIC' in match[1]
-                         and 'LLVMPolly' in config[match.end():]]
+        export_condition = re.compile(r'(?m)^if\s*\(([^\n]*)\)\n'
+                                      r'(?=(?:[ \t]*#[^\n]*\n)*[ \t]*list\(APPEND POLLY_CONFIG_EXPORTED_TARGETS LLVMPolly\))')
+        export_guards = list(export_condition.finditer(config))
         if len(export_guards) == 1 and marker not in config:
             start, end = export_guards[0].span(1)
             config = config[:end] + f' AND NOT ({marker})' + config[end:]

@@ -61,6 +61,22 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             self.assertIn('OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS)', cmake.read_text())
             self.assertIn('AND NOT (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS)', exports.read_text())
 
+    def test_llvm_11_polly_uses_msvc_guard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cmake = root / 'polly/lib/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            cmake.write_text('if (MSVC_IDE OR XCODE)\n  setup_sources()\nendif()\n'
+                             'if (MSVC)\n  # Windows dummy\n  add_custom_target(LLVMPolly)\n'
+                             'else()\n  add_polly_loadable_module(LLVMPolly Polly.cpp)\nendif()\n')
+            exports = root / 'polly/cmake/CMakeLists.txt'
+            exports.parent.mkdir(parents=True)
+            exports.write_text('if (NOT MSVC)\n  # Windows dummy\n'
+                               '  list(APPEND POLLY_CONFIG_EXPORTED_TARGETS LLVMPolly)\nendif()\n')
+            self.assertTrue(_use_builtin_polly(root))
+            self.assertIn('if (MSVC OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS))', cmake.read_text())
+            self.assertIn('if (NOT MSVC AND NOT (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS))', exports.read_text())
+
     def test_historical_clang_shared_library_links_llvm_once(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
