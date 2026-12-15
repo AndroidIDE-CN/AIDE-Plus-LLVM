@@ -1,1 +1,9 @@
-{}
+{
+  "ollvm-21.1.8": {
+    "attempts": 1,
+    "reason": "package 21.1.8 / Build authenticated LLVM packages — /home/runner/work/AIDE-Plus-LLVM/AIDE-Plus-LLVM/.work/sources/llvm-project-21.1.8.src/llvm/include/llvm/CodeGenTypes/MachineValueType.h:46:10: fatal error: 'llvm/CodeGen/GenVT.inc' file not found",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49444270092/attempts/1",
+    "status": "retry",
+    "time": "2026-12-15T02:21:12+00:00"
+  }
+}
