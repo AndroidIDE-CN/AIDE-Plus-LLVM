@@ -95,6 +95,29 @@
       }
     },
     {
+      "id": "llvm-18.1.8",
+      "kind": "llvm",
+      "version": "18.1.8",
+      "label": "LLVM 18.1.8 · Clang 18",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-18.1.8/llvm-18.1.8-aarch64-linux-android.tar.xz",
+      "sha256": "85c855c0ea66aca69533219bdfe9c5183db1d10c094171d0df80d7a354fedd16",
+      "size": 101405168,
+      "archiveRoot": "llvm-18.1.8",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 485701571,
+      "prerelease": false,
+      "source": "LLVM 18.1.8 official source release (2024-06-19)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8/llvm-project-18.1.8.src.tar.xz",
+        "sha256": "0b58557a6d32ceee97c8d533a59b9212d87e0fc4d2833924eb6c611247db2f2a"
+      },
+      "build": {
+        "packager": "2d18f523e50adc0fdf21f8fb9afea2eff399e033",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "ollvm-23.1.7",
       "kind": "ollvm",
       "version": "23.1.7",
