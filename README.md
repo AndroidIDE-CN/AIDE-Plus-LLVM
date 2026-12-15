@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md)
 
+**OLLVM 23.1.7 is an obfuscation plugin for LLVM 23.1.7. Install the matching LLVM package first (~112 MB).** A plugin library around 300 KB plus two wrappers can easily compress to under 1 MB because Clang comes from the LLVM package. Match all three version numbers. Each Release lists the download size.
+
 Builds official LLVM/Clang tools and an OLLVM pass for arm64 Android (API 28+). Shipped executables target **Android bionic** and dynamically use `/system/bin/linker64`; the packages are not renamed static Linux binaries and do not require PRoot to launch.
 
 | kind | Upstream | Release tag | Intended install directory |
@@ -9,7 +11,7 @@ Builds official LLVM/Clang tools and an OLLVM pass for arm64 Android (API 28+). 
 | `llvm` | Official `llvmorg-X.Y.Z` source releases from [llvm/llvm-project](https://github.com/llvm/llvm-project) | `llvm-X.Y.Z` | `android-sdk/llvm/X.Y.Z` |
 | `ollvm` | [eshard/obfuscator-llvm](https://github.com/eshard/obfuscator-llvm), built against the same LLVM version | `ollvm-X.Y.Z` | `android-sdk/ollvm/X.Y.Z`, with matching `llvm` installed |
 
-`X.Y.Z` is the upstream LLVM version, with no local revision suffix. On 2026-12-14 the latest stable LLVM release is **23.1.7**. The first batch covers the latest patch releases for the Clang 8, 9, 11, 12, 14, 17, 18, 19, and 21 versions already listed by AIDE+, plus LLVM 22 and 23. LLVM 8.0.1 was actually tested with the modern C++11 host toolchain and fails in the old Microsoft demangler because it relies on transitive standard headers that are no longer included; the automatic backfill records that reason and skips it. LLVM 9, 11, and 12 remain subject to their own build results.
+Versions follow upstream `X.Y.Z`. Starting at LLVM 9, each major contributes its latest stable patch. Previously published patches stay available and remain eligible for matching plugin updates. The LLVM 8.0.1 host build in WSL failed because MicrosoftDemangleNodes.h relied on missing transitive standard declarations in the modern C++11 environment. The skip record is retained. See [index.json](index.json) for available packages.
 
 ## Included tools
 
@@ -25,9 +27,9 @@ Homu's `lib/` contains Clang builtin headers under `lib/clang/21/include/` plus 
 
 ## OLLVM choice
 
-The official [obfuscator-llvm/obfuscator](https://github.com/obfuscator-llvm/obfuscator) targets LLVM 4.0 and is not a direct fit for current LLVM releases. See the [candidate review](docs/ollvm-evaluation.md) for pass coverage, build model, maintenance, and licensing. This repository selects **eshard/obfuscator-llvm**: it received LLVM 23 compatibility work in 2026, builds as a standalone LLVM pass plugin, and provides control-flow flattening, bogus control flow, instruction substitution, basic-block splitting, and string encryption. Its `LICENSE-OBFUSCATOR.TXT` is an explicit permissive UIUC/NCSA license suitable for distribution alongside LLVM's Apache-2.0 WITH LLVM-exception components. It has no formal releases, so package versions follow matching LLVM releases and use tags `ollvm-X.Y.Z`. The current package floor is LLVM 23; the planner builds OLLVM only for the latest stable LLVM, then checks the published manifest for changes to the plugin branch.
+LLVM 19–23 use EShard `main`. LLVM 9–18 use `fix-build-llvm-15-16` with the string pass, registration, arm64 support and block split fix from `main`. Both branches have the same verified UIUC/NCSA license. See the [branch evaluation](docs/ollvm-evaluation.md) for the evidence and compatibility limits. New majors require upstream confirmation. Each plugin records the branches, full commits and checksums in `aide-package.json` and the Release notes.
 
-The OLLVM archive contains only the plugin and `clang-ollvm` / `clang++-ollvm` wrappers, avoiding a duplicate Clang toolchain. The wrappers call `android-sdk/llvm/X.Y.Z/bin/clang` from the same version, so install that LLVM package first. The build adds LLVM shared-library linking and an SDK-relative RUNPATH plus an install rule to the upstream plugin's CMake file; pass implementations remain unchanged. The Android NDK still supplies the target sysroot, ABI, and API settings. EShard's string pass generates an embedded target-architecture IR header during its build; the packager uses the verified NDK Linux host `clang` for that generator so an Android target ELF is never executed on the Ubuntu runner.
+`bin/clang-ollvm` and `bin/clang++-ollvm` load `lib/libLLVMObfuscator.so` and invoke the corresponding driver under `android-sdk/llvm/X.Y.Z/bin/`. A plugin-only rebuild downloads the published LLVM package, checks the package and source digests, links against that shared library and tests the same archive. The NDK supplies the target sysroot and startup objects.
 
 ## Using NDK / CMake
 
@@ -67,15 +69,16 @@ Obfuscation increases build time and runtime overhead. Select passes for the cod
 ## Sources and verification
 
 - LLVM input is the official `llvm-project-X.Y.Z.src.tar.xz` release asset. Its SHA-256 must match the upstream release record. When upstream publishes `.sig`, GPG verifies it with LLVM Release Keys and an allowlist of full key fingerprints. The source tag, release page, signer, and checksums are stored in `aide-package.json` and the Release notes.
-- LLVM 8.0.1 uses the legacy signed component layout; the `llvm`, `cfe`, `clang-tools-extra`, `lld`, and `polly` component signatures are verified before assembly. LLVM 9.0.1's official combined asset is named `llvm-project-9.0.1.tar.xz` and has root `llvm-project-9.0.1`. The historical LLVM Release Key is accepted only for signatures created within that key's validity period; current releases still require the normal signer allowlist.
+- LLVM 8.0.1 uses the legacy signed component layout; the `llvm`, `cfe`, `clang-tools-extra`, `lld`, and `polly` component signatures are verified before assembly. LLVM 9.0.1 and 10.0.1 lack the `.src` suffix. The 9.0.1 asset is named `llvm-project-9.0.1.tar.xz` and has root `llvm-project-9.0.1`. The historical LLVM Release Key is accepted only for signatures created within that key's validity period; current releases still require the normal signer allowlist.
 - Android NDK r28c is only a build dependency and is not shipped. The download size, SHA-1 published by Google's official `repository2-3.xml`, and `Pkg.Revision` in `source.properties` are checked.
 - The NDK's Android arm64 `compiler-rt` builtins are copied into `lib/clang/<major>/lib/linux` so the standalone Clang driver can link Android programs. The NDK remains a separate CMake toolchain dependency for its sysroot and startup objects. Its NOTICE is included in the archive.
 - Native Linux `llvm-tblgen` and `clang-tblgen` are built first and passed to the Android cross build, where target binaries cannot run during compilation.
-- OLLVM's build-time string IR generator likewise uses the NDK's verified Linux host `clang`; the resulting plugin remains an Android arm64 shared library and the upstream pass source is not changed.
-- OLLVM has no formal binary releases. The build downloads the exact commit SHA at GitHub `main`, records the source archive SHA-256 and commit, and the planner can rebuild the same LLVM version when the plugin commit changes.
+- To generate readable bitcode for the string pass, LLVM 9–18 use the verified NDK r21e Linux clang and 19+ use r28c. The plugin itself is built with r28c for Android arm64. For the 20.1.8 signature, GPG merges the historical signer's renewal into the existing official keyring and checks the signature time against the renewed validity period.
+- Native arm64 Termux/bionic smoke tests compare plain IR with `clang-ollvm` IR with all four passes enabled. The branch count must increase, the plaintext literal must disappear and global constructors must appear. The test also compiles, links and runs the program, checking output and exit status.
+
 - Before publication, each ELF is checked for AArch64, dynamic PIE, `/system/bin/linker64`, and dependencies limited to bionic system libraries or libraries in the archive. Imported symbols must exist in the NDK API 28 stubs or package libraries. `libc++_shared.so` is rejected; the C++ runtime is static.
 - Each `.tar.xz` has one top-level directory, sorted paths, fixed uid/gid, modes, and mtime. SHA-256, asset size, and expanded size are written to `index.json`; each asset is limited to 2 GiB.
-- Third-party GitHub Actions are pinned to commit SHAs. Workflow permissions default to empty; only Release and index jobs can write to Releases or `main`. Build jobs have upstream read access only.
+- Third-party GitHub Actions are pinned to commit SHAs. Workflow permissions default to empty; only publication, index and outcome jobs get `contents: write`. Only the issue sync job gets `issues: write`. Build jobs have upstream read access only.
 
 ## `index.json`
 
@@ -87,7 +90,7 @@ https://raw.githubusercontent.com/AndroidIDE-CN/AIDE-Plus-LLVM/main/index.json
 
 LLVM entries use `kind: llvm`, the upstream version, and `archiveRoot: llvm-X.Y.Z`. OLLVM entries use `kind: ollvm` and `archiveRoot: ollvm-X.Y.Z`. Entries include the asset URL and SHA-256, download and expanded sizes, minimum API, source, and packager commit/date. If an index push races another main commit, the updater fast-forwards to current main, regenerates, and retries.
 
-**The current AIDE+ catalog code does not accept these entries yet.** `ToolchainPackage` currently accepts only `rNN` LLVM version strings and has no `ollvm` kind. Integration needs semantic LLVM version validation, a distinct OLLVM kind and install handling, same-version LLVM dependency checks, plus catalog and manager tests. The AIDE+ repository remains read-only for this task.
+Every entry requires `companions: []`. Every plugin requires a matching LLVM entry. CI, generation and the pre-push check enforce repository identity, package and version syntax, required and forbidden fields, types, sizes, API, HTTPS provenance, digests, download URLs, build metadata and uniqueness.
 
 ## Local build and verification
 
@@ -102,6 +105,16 @@ python3 -m packager verify --version 23.1.7 --out out --work .work
 python3 -m packager smoke --out out --work .work-smoke
 ```
 
-The first `release.yml` run is manual and publishes one version. LLVM 23.1.7 and matching OLLVM 23.1.7 have passed ELF checks, bionic smoke tests, Release checks, and index validation, so the daily check is now enabled at 03:23 UTC. Each automatic run handles up to two LLVM versions. A failed version is not retried automatically on the same packager commit; a code fix changes the commit and enables a retry, while a manual version selection can retry explicitly. If an older version cannot be built, its reason is taken from the actual Actions log before it is skipped.
+## Daily updates and recovery
+
+[release.yml](.github/workflows/release.yml) scans every page of official public LLVM Releases at 03:23 UTC daily, excludes prereleases and sorts by numeric version, newest first. Scheduled runs select up to two versions with parallelism two. Manual batches allow `limit` up to four. A missing compiler is published independently. Subsequent scans pick up its plugin and rebuild existing plugin tags when any contributing branch changes. A new major inherits the current LLVM recipe. Its plugin waits for an `upgrade: (llvm N)` subject among the last 100 commits on `main` or a reviewed `confirmed_major` update. A waiting record and issue track unsupported majors.
+
+Check [Actions](../../actions/workflows/release.yml), [failure records](packager/failed.json) and [build-failure issues](../../issues?q=label%3Abuild-failure). Automatic retries wait at least 24 hours per package. Three failed attempts put it on hold. One issue per version tracks unresolved holds and waiting states. Publication clears the matching record and closes the issue once all records are resolved. Permanent skips require a reason in `packager/initial-versions.json`. Explicit version selection bypasses cooldown and holds. Use `rebuild=true` to replace published assets.
+
+```sh
+gh workflow run release.yml --ref main -f kind=llvm -f version=14.0.6
+gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuild=true
+gh run list --workflow release.yml
+```
 
 Packaging scripts use the MIT license. Each archive carries the upstream licenses, source commit, source URLs, and build notes.

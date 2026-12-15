@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+**OLLVM 23.1.7 是 LLVM 23.1.7 的混淆插件，需要先安装同版本 LLVM 包（约 112 MB）。** 插件库约 300 KB，包装器复用已安装的 Clang，因此压缩包不到 1 MB 很正常。其他版本也必须逐位匹配，下载大小见各自 Release。
+
 为 AIDE+ 在 arm64 Android（API 28 及以上）上提供官方 LLVM / Clang 工具链和 OLLVM 混淆 pass。包内程序面向 **Android bionic** 编译，
 动态链接 `/system/bin/linker64`；不把第三方静态 LLVM 二进制改名后直接交给用户，也不要求用 PRoot 才能运行。
 
@@ -10,7 +12,7 @@
 | `llvm` | [llvm/llvm-project](https://github.com/llvm/llvm-project) 官方 `llvmorg-X.Y.Z` 源码发布 | `llvm-X.Y.Z` | `android-sdk/llvm/X.Y.Z` |
 | `ollvm` | [eshard/obfuscator-llvm](https://github.com/eshard/obfuscator-llvm)，基于相同版本 LLVM | `ollvm-X.Y.Z` | `android-sdk/ollvm/X.Y.Z`，需要同版本的 `llvm` |
 
-`X.Y.Z` 是上游 LLVM 版本，不加本仓库修订号。LLVM 官方 2026-12-14 的最新正式版为 **23.1.7**。首批跟进 AIDE+ 现有 Clang 8、9、11、12、14、17、18、19、21 的每个大版本最新补丁版，再加 LLVM 22 与 23。LLVM 8.0.1 已在 WSL 现代 C++11 工具链中实际验证失败（旧版 Microsoft demangler 依赖已移除的传递头文件），因此自动回填记录原因并跳过；LLVM 9、11、12 等仍按实际 Actions 结果决定。
+版本号沿用上游 `X.Y.Z`。从 LLVM 9 开始，每个大版本选择最新的正式补丁版。已发布的旧补丁版保留，所有已发布的 LLVM 都纳入同版本插件检查。LLVM 8.0.1 在 WSL 现代 C++11 宿主上构建时，MicrosoftDemangleNodes.h 缺少原先由其他头文件传递引入的声明，已记录为跳过。发现候选版本不代表已编译通过，实际可用包以 [index.json](index.json) 为准。
 
 ## 包内工具
 
@@ -26,9 +28,9 @@ Homu 的 `lib/` 包含 `lib/clang/21/include/` 的编译器内建头文件及 `l
 
 ## OLLVM 选择
 
-官方 [obfuscator-llvm/obfuscator](https://github.com/obfuscator-llvm/obfuscator) 停留在 LLVM 4.0，不能作为现代 LLVM 包的直接基础。候选分支、pass、构建方式和许可证比较见[评估记录](docs/ollvm-evaluation.md)。本仓库选择 **eshard/obfuscator-llvm**：该分支在 2026 年仍提交 LLVM 23 兼容修复，已有独立 LLVM pass plugin 构建方式，包含控制流平坦化、虚假控制流、指令替换、基本块分割和字符串加密；`LICENSE-OBFUSCATOR.TXT` 明确为 UIUC/NCSA 宽松许可证，可随 LLVM 的 Apache-2.0 WITH LLVM-exception 组件一并分发。它没有正式 Release，因此包版本跟随匹配的 LLVM 版本，标签为 `ollvm-X.Y.Z`。
+LLVM 19～23 使用 EShard `main`，LLVM 9～18 以 `fix-build-llvm-15-16` 为基础，补入同项目 `main` 的字符串 pass、注册入口、arm64 支持和基本块分割修复。两条分支均核对 UIUC/NCSA 许可证，详见[评估与兼容性记录](docs/ollvm-evaluation.md)。新大版本需要上游支持信号。每个插件的具体分支、完整 commit 和校验值见包内 `aide-package.json` 及 Release 说明。
 
-OLLVM 当前要求 LLVM 23 或更新版本，首发只为上游最新稳定 LLVM 构建；每日任务比较 EShard 当前 commit 与该版本已发布 manifest，只有插件来源变化时才重打相同标签。OLLVM 包只放插件和 `clang-ollvm` / `clang++-ollvm` 包装器；不重复打包整套 Clang。包装器调用同版本 `android-sdk/llvm/X.Y.Z/bin/clang`，因此安装前需有同版本 LLVM 包。构建时只对上游插件 CMake 增加 `LLVM` 共享库链接和安装规则，并为插件设置相对 SDK 的 RUNPATH；pass 实现未改动。Android NDK 仍负责目标 sysroot、Android ABI 与 API。EShard 字符串 pass 在构建期会生成目标架构 IR 头文件，打包器使用已核验的 NDK Linux 宿主 `clang` 完成该生成步骤，避免在 Ubuntu runner 上执行 Android 目标 ELF。
+`bin/clang-ollvm` 和 `bin/clang++-ollvm` 加载 `lib/libLLVMObfuscator.so`，调用 `android-sdk/llvm/X.Y.Z/bin/` 中的同版本编译器。单独重打插件时会下载已发布的 LLVM 包，核对源码和包摘要，用包内共享库链接并执行验证。NDK 提供目标 sysroot 和启动对象。
 
 ## 用 NDK / CMake
 
@@ -68,15 +70,16 @@ cmake -S . -B build-obfuscated \
 ## 来源与校验
 
 - LLVM 输入是 GitHub 上游发布页中的 `llvm-project-X.Y.Z.src.tar.xz`，必须与官方发布记录的 SHA-256 相同；上游提供 `.sig` 时还用 LLVM Release Keys 验证 GPG 签名，并限制签名密钥的完整指纹。源标签与发布页、签名者、校验值写入包内 `aide-package.json` 和 Release 说明。
-- LLVM 8.0.1 是旧式分组件发布，打包前分别验证 `llvm`、`cfe`、`clang-tools-extra`、`lld`、`polly` 的 `.sig` 后再组合；LLVM 9.0.1 官方整包名为 `llvm-project-9.0.1.tar.xz`，归档根目录为 `llvm-project-9.0.1`。用于它们的 LLVM Release Key 历史密钥只在其签名创建时间落于该密钥有效期内时接受，当前正式版的密钥仍要求在常规允许列表中。
+- LLVM 8.0.1 是旧式分组件发布，打包前分别验证 `llvm`、`cfe`、`clang-tools-extra`、`lld`、`polly` 的 `.sig` 后再组合；LLVM 9.0.1 和 10.0.1 均无 `.src` 后缀。9.0.1 官方整包名为 `llvm-project-9.0.1.tar.xz`，归档根目录为 `llvm-project-9.0.1`。用于它们的 LLVM Release Key 历史密钥只在其签名创建时间落于该密钥有效期内时接受，当前正式版的密钥仍要求在常规允许列表中。
 - Android NDK r28c 只作为构建工具，不放入成品。下载大小、官方 `repository2-3.xml` SHA-1 和 `source.properties` 中的 `Pkg.Revision` 都会核验。
 - Android arm64 的 `compiler-rt` builtins 从该 NDK 携带到 `lib/clang/<主版本>/lib/linux`，让独立 Clang 驱动能完成 Android 链接；完整 NDK 仍由 AIDE+ 配置的 CMake toolchain 提供 sysroot 和启动对象。NDK NOTICE 随包保留。
 - Android 目标 LLVM 交叉编译前会用 Linux 宿主构建原生 `llvm-tblgen` 与 `clang-tblgen`，再将这两个宿主程序传给 Android 目标构建。
-- OLLVM 构建期的字符串 IR 生成同样使用已核验的 NDK Linux 宿主 `clang`；最终插件仍是 Android arm64 共享库，未修改上游 pass 实现。
-- OLLVM 目前没有正式二进制 Release：构建以 GitHub `main` 当前完整 commit SHA 下载源码，记录源码包 SHA-256 与 commit；同一 LLVM 版本上游插件 commit 变化时，计划器发现来源变化后可重打该版本。
+- 字符串 pass 嵌入的 bitcode 需要旧版 LLVM 也能读取。9～18 用校验过的 NDK r21e Linux clang 生成，19 起使用 r28c。插件本身仍用 r28c 编译为 Android arm64 共享库。20.1.8 的签名需用同一历史密钥的续期自签名，GPG 仅向官方密钥包已有密钥合并更新，按签名时间核验有效期。
+- 原生 arm64 Termux/bionic 冒烟先用普通 clang 编译，再通过 `clang-ollvm` 同时启用上述四项。它检查 IR 分支增加、字符串明文消失和全局构造器出现，并实际链接运行，验证程序输出及退出码。
+
 - 发布前逐个检查 ELF 为 AArch64、动态 PIE、解释器 `/system/bin/linker64`；`DT_NEEDED` 仅允许系统 bionic 库或包内库，且导入符号必须存在于 NDK API 28 stub 或本包库。拒绝 `libc++_shared.so`，C++ 运行库静态链接。
 - `.tar.xz` 只有一个顶层目录；路径排序、uid/gid、权限和 mtime 固定。SHA-256、资产大小与展开大小进入 `index.json`，单个资产限制为 2 GiB。
-- GitHub Actions 第三方 action 固定到 commit SHA；默认权限为空，只有发布与索引 job 可写 Release / `main`。构建 job 只读上游，不接收发布写权限。
+- GitHub Actions 第三方 action 固定到 commit SHA；默认权限为空，发布、索引和失败记录 job 才有 `contents: write`，仅 issue 同步 job 有 `issues: write`。构建 job 只读上游，不接收发布写权限。
 
 ## `index.json`
 
@@ -88,7 +91,7 @@ https://raw.githubusercontent.com/AndroidIDE-CN/AIDE-Plus-LLVM/main/index.json
 
 LLVM 条目使用 `kind: llvm`、上游版本号和 `archiveRoot: llvm-X.Y.Z`；OLLVM 使用 `kind: ollvm` 与 `archiveRoot: ollvm-X.Y.Z`。条目包含下载 URL、SHA-256、资产大小、API 下限、展开大小、上游来源与构建 commit/date。更新 push 遇到 main 并发提交时，会快进拉取最新 main、重新生成索引后再推送。
 
-**AIDE+ 当前代码尚不兼容这些新条目。** 当前 `ToolchainPackage` 只接受 LLVM 的 `rNN` 版本名，kind 列表也没有 `ollvm`。接入时需将 LLVM 版本校验扩展为上游语义版本、增加独立 OLLVM kind 与目录/安装处理、让 OLLVM 包依赖并匹配同版本 LLVM，并更新工具链目录和相关测试。主仓库在本任务中保持只读。
+所有条目要求 `companions: []`，插件还必须存在同版本 LLVM 条目。CI、生成器和推送前的独立检查均校验仓库名、包身份、版本、字段类型、禁用字段、大小、API、HTTPS 来源、摘要、下载地址、构建信息和唯一性。
 
 ## 本地构建与验证
 
@@ -103,6 +106,16 @@ python3 -m packager verify --version 23.1.7 --out out --work .work
 python3 -m packager smoke --out out --work .work-smoke
 ```
 
-`release.yml` 首先手动发布单个版本；LLVM 23.1.7 与匹配的 OLLVM 23.1.7 已完成 ELF 检查、bionic 冒烟、Release 与索引验收，因此已开启每日 UTC 03:23 的上游检查。自动批次每次最多两个 LLVM 版本。一次失败会在相同打包提交上被 planner 识别并暂缓自动重试；修复提交后重新尝试，或手动指定 `version` 重跑。旧版本确实不能编译时，依据实际 Actions 日志记录原因后跳过。
+## 每日更新与人工重试
+
+[release.yml](.github/workflows/release.yml) 每日 UTC 03:23 分页读取 LLVM 官方公开 Release，排除预发布版，按数字版本从新到旧选择。定时批次最多 2 个版本，并发 2，手动批次可指定 `limit`，上限 4。缺少 LLVM 时先单独发布编译器，后续扫描补插件。已发布插件的任一来源分支有新 commit 时，重打原标签。新大版本沿用现有 LLVM 配方。插件等待 `main` 最近 100 条提交中的 `upgrade: (llvm N)` 兼容声明，或经审查更新 `confirmed_major`，期间记录“等待上游分支支持”并开 issue。
+
+查看 [Actions](../../actions/workflows/release.yml)、[失败记录](packager/failed.json) 和 [build-failure issues](../../issues?q=label%3Abuild-failure)。每个包失败后至少间隔 24 小时再试，累计 3 次失败后转 `hold`。同版本复用一个 issue，发布成功清除对应记录，全部解决后自动关闭。永久跳过需要在 `packager/initial-versions.json` 写明原因。手动指定版本可绕过冷却与暂停，已发布的资产需显式指定 `rebuild=true`。
+
+```sh
+gh workflow run release.yml --ref main -f kind=llvm -f version=14.0.6
+gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuild=true
+gh run list --workflow release.yml
+```
 
 仓库打包脚本采用 MIT 许可证。LLVM 与 OLLVM 上游许可全文、源码 commit、来源链接与改动说明随各自包一起提供。

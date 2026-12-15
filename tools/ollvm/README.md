@@ -1,6 +1,6 @@
 # OLLVM pass package
 
-`ollvm-X.Y.Z` is the EShard LLVM pass plugin built against the matching official LLVM `X.Y.Z` release. This branch currently supports LLVM 23 and later; the scheduled planner packages OLLVM for the latest stable LLVM release. Install both archives:
+Install LLVM X.Y.Z first. This small archive contains only the EShard plugin and wrappers. For example, LLVM 23.1.7 is about 112 MB and its plugin library is about 300 KB. See `aide-package.json` for the exact source branches, commits and digests.
 
 - LLVM compiler: `android-sdk/llvm/X.Y.Z/`
 - OLLVM plugin/wrappers: `android-sdk/ollvm/X.Y.Z/`
@@ -36,4 +36,4 @@ Passes supported by the selected branch:
 - `split-basic-blocks`: basic-block splitting
 - `string-encryption`: string encryption
 
-Obfuscation can increase compile time and runtime cost, and can break some code patterns. Start with selected modules/functions, then test the produced Android binaries. See `README-ANDROID.txt` inside the package for the exact plugin commit and source digest.
+Obfuscation can increase compile time and runtime cost, and can break some code patterns. Start with selected modules/functions, then test the produced Android binaries. Use the exact same version of both packages.
