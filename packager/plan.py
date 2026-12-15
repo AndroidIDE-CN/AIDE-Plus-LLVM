@@ -69,11 +69,14 @@ def active_versions(repository):
                 if str(run['id']) == current:
                     continue
                 found = set()
+                empty_plan = False
                 job_page = 1
                 while True:
                     jobs = api(f"repos/{repository}/actions/runs/{run['id']}/jobs"
                                f'?filter=latest&per_page=100&page={job_page}')['jobs']
                     for job in jobs:
+                        if job['name'] == 'package' and job.get('conclusion') == 'skipped':
+                            empty_plan = True
                         match = re.match(r'^package \(([0-9]+\.[0-9]+\.[0-9]+), [^)]+\) / ', job['name'])
                         if match:
                             found.add(match[1])
@@ -81,6 +84,8 @@ def active_versions(repository):
                         break
                     job_page += 1
                 if not found:
+                    if empty_plan:
+                        continue
                     print(f"release run {run['id']}: 等待在途规划完成", file=sys.stderr)
                     return None
                 versions.update(found)

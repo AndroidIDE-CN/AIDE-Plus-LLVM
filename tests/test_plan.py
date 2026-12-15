@@ -115,3 +115,17 @@ class PlanTests(unittest.TestCase):
                 patch.object(plan, 'public_releases') as releases:
             self.assertEqual(plan.plan(exclude_active=True), [])
             releases.assert_not_called()
+
+    def test_completed_empty_plan_does_not_block_other_manual_runs(self):
+        def api(path):
+            if '/workflows/' in path:
+                if 'status=in_progress&' in path:
+                    return {'workflow_runs': [{'id': 8}]}
+                return {'workflow_runs': []}
+            if '/runs/8/' in path:
+                return {'jobs': [{'name': 'plan', 'conclusion': 'success'},
+                                 {'name': 'package', 'conclusion': 'skipped'}]}
+            self.fail('unexpected API request: ' + path)
+
+        with patch.dict(os.environ, {'GITHUB_RUN_ID': '7'}), patch.object(plan, 'api', side_effect=api):
+            self.assertEqual(plan.active_versions('owner/repo'), set())
