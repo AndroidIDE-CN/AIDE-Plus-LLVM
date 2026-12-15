@@ -3,7 +3,10 @@ import unittest
 from pathlib import Path
 
 from unittest.mock import patch
-from packager.build import _prepare_ollvm_source, _build_plugin_headers, _compat_headers, _cmake_configure
+from packager.build import (_prepare_ollvm_source, _build_plugin_headers, _compat_headers,
+                            _cmake_configure, _use_builtin_polly, _patch_legacy_signals_header,
+                            _patch_legacy_clang_shared_library, _install_llvm_tools)
+from packager.upstream import CONFIG
 
 
 class OllvmBuildIntegrationTests(unittest.TestCase):
@@ -38,6 +41,62 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             self.assertEqual(_compat_headers(source).strip(), '-include cstdint')
             header.write_text('#include <cstdint>\nvoid CleanupOnSignal(uintptr_t);')
             self.assertEqual(_compat_headers(source), '')
+            header.write_text('void CleanupOnSignal(uintptr_t);')
+            self.assertTrue(_patch_legacy_signals_header(source))
+            self.assertIn('#include <cstdint>', header.read_text())
+            self.assertFalse(_patch_legacy_signals_header(source))
+
+    def test_historical_polly_guards_support_llvm_14_cmake_shape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cmake = root / 'polly/lib/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            cmake.write_text('if (WIN32 OR NOT LLVM_ENABLE_PIC)\n  add_custom_target(LLVMPolly)\n'
+                             'else()\n  add_polly_loadable_module(LLVMPolly Plugin/Polly.cpp)\nendif()\n')
+            exports = root / 'polly/cmake/CMakeLists.txt'
+            exports.parent.mkdir(parents=True)
+            exports.write_text('if (NOT WIN32 AND LLVM_ENABLE_PIC)\n'
+                               '  list(APPEND POLLY_CONFIG_EXPORTED_TARGETS LLVMPolly)\nendif()\n')
+            self.assertTrue(_use_builtin_polly(root))
+            self.assertIn('OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS)', cmake.read_text())
+            self.assertIn('AND NOT (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS)', exports.read_text())
+
+    def test_historical_clang_shared_library_links_llvm_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / 'clang/tools/clang-shlib/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            cmake.write_text('add_clang_library(clang-cpp SHARED)\n')
+            self.assertTrue(_patch_legacy_clang_shared_library(source))
+            self.assertIn('target_link_libraries(clang-cpp PRIVATE LLVM)', cmake.read_text())
+            self.assertFalse(_patch_legacy_clang_shared_library(source))
+
+    def test_absent_historical_bolt_tool_is_recorded_not_required(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix, source = root / 'llvm-18.1.8', root / 'source'
+            (prefix / 'bin').mkdir(parents=True)
+            (source / 'bolt/tools').mkdir(parents=True)
+            for name in CONFIG['required_tools']:
+                if name != 'llvm-bolt-binary-analysis':
+                    (prefix / 'bin' / name).touch()
+            (prefix / 'bin/clang-18').touch()
+            for name in CONFIG['required_libexec']:
+                path = prefix / 'libexec' / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            for name in CONFIG['required_share']:
+                path = prefix / 'share' / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            for name in CONFIG['required_directories']:
+                (prefix / name).mkdir(parents=True)
+            (prefix / 'lib/clang/18.1.8/include').mkdir(parents=True)
+            self.assertEqual(_install_llvm_tools(prefix, source)['tools'], ['llvm-bolt-binary-analysis'])
+            (source / 'bolt/tools/binary-analysis/CMakeLists.txt').parent.mkdir(parents=True)
+            (source / 'bolt/tools/binary-analysis/CMakeLists.txt').touch()
+            with self.assertRaisesRegex(Exception, 'llvm-bolt-binary-analysis'):
+                _install_llvm_tools(prefix, source)
 
     def test_public_header_generators_are_discovered(self):
         targets = ('include/llvm/CodeGen/GenVT.inc: CUSTOM_COMMAND\n'

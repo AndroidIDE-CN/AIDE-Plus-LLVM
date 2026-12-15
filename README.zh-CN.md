@@ -16,7 +16,7 @@
 
 ## 包内工具
 
-LLVM 17 及更新版本要求与 Homu `llvm-custom` r30 包相同的 62 项用户可见 `bin/` 工具，并额外提供 LLVM `opt`。更早的 LLVM 版本按上游实际组件提供 Clang、`clangd`、`clang-format`、`clang-tidy`、LLD 和可用的 LLVM 工具；版本中不存在或不能构建的工具和辅助路径会写入包内 `aide-package.json` 的 `source.omittedTools` 与 `source.omittedPaths`，不会伪称目录完全一致。每个包附带 LLVM `LICENSE.TXT`、NDK NOTICE、来源与构建描述；OLLVM 包另附插件的 UIUC/NCSA 许可证全文。
+LLVM 17 及更新版本按 Homu `llvm-custom` r30 的工具清单检查 62 项用户可见 `bin/` 工具，并额外提供 LLVM `opt`。LLVM 20 才在上游加入 `llvm-bolt-binary-analysis`，所以 LLVM 17～19 会在包清单中明确列出该历史缺项；其余工具按版本逐项检查。更早版本按上游实际组件提供 Clang、`clangd`、`clang-format`、`clang-tidy`、LLD 和可用的 LLVM 工具；版本中不存在或不能构建的工具和辅助路径会写入包内 `aide-package.json` 的 `source.omittedTools` 与 `source.omittedPaths`，不会伪称目录完全一致。每个包附带 LLVM `LICENSE.TXT`、NDK NOTICE、来源与构建描述；OLLVM 包另附插件的 UIUC/NCSA 许可证全文。
 
 Homu 同类包的对照已实际下载并检查：`HomuHomu833/llvm-custom` Release `llvm-r30`，资产
 `bolt+clang+clang-tools-extra+lld+polly-r30-aarch64-linux-android.tar.xz`，SHA-256

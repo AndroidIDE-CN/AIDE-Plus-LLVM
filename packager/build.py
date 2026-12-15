@@ -127,6 +127,38 @@ def _compat_headers(source):
     return ''
 
 
+def _patch_legacy_signals_header(source: Path):
+    """Make the historical public Signals.h header self-contained."""
+    header = source / 'llvm/include/llvm/Support/Signals.h'
+    if not header.is_file():
+        return False
+    text = header.read_text('utf-8')
+    if 'uintptr_t' not in text or re.search(r'#include\s*<(cstdint|stdint.h)>', text):
+        return False
+    include = '#include <cstdint>\n'
+    insertion = re.search(r'(#include\s*<[^>]+>\s*\n)', text)
+    updated = text[:insertion.end()] + include + text[insertion.end():] if insertion else include + text
+    header.write_text(updated, 'utf-8')
+    return True
+
+
+def _patch_legacy_clang_shared_library(source: Path):
+    """Link historical clang-cpp against the LLVM shared library."""
+    cmake = source / 'clang/tools/clang-shlib/CMakeLists.txt'
+    if not cmake.is_file():
+        return False
+    text = cmake.read_text('utf-8')
+    marker = 'AIDE: resolve LLVM references'
+    if marker in text:
+        return False
+    cmake.write_text(text + (
+        '\n# AIDE: resolve LLVM references through the shared LLVM library.\n'
+        'if (TARGET LLVM AND TARGET clang-cpp)\n'
+        '  target_link_libraries(clang-cpp PRIVATE LLVM)\n'
+        'endif()\n'), 'utf-8')
+    return True
+
+
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -172,19 +204,27 @@ def _use_builtin_polly(source: Path):
     if not path.is_file():
         return False
     text = path.read_text('utf-8')
-    condition = 'if (WIN32 OR CYGWIN OR NOT LLVM_ENABLE_PIC)'
-    android = 'if (WIN32 OR CYGWIN OR NOT LLVM_ENABLE_PIC OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS))'
-    if 'add_polly_loadable_module(LLVMPolly' not in text or (text.count(condition) != 1 and android not in text):
+    condition = re.compile(r'if\s*\(([^\n]*LLVM_ENABLE_PIC[^\n]*)\)')
+    guards = [match for match in condition.finditer(text)
+              if 'WIN32' in match[1] and 'add_custom_target(LLVMPolly)' in text[match.end():]
+              and 'add_polly_loadable_module(LLVMPolly' in text[match.end():]]
+    if 'add_polly_loadable_module(LLVMPolly' not in text or len(guards) != 1:
         return False
     exports = source / 'polly/cmake/CMakeLists.txt'
+    marker = 'ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS'
+    if marker not in text:
+        start, end = guards[0].span(1)
+        text = text[:end] + f' OR ({marker})' + text[end:]
+        path.write_text(text, 'utf-8')
     if exports.is_file():
         config = exports.read_text('utf-8')
-        guard = 'if (NOT (WIN32 OR CYGWIN) AND LLVM_ENABLE_PIC)'
-        replacement = 'if (NOT (WIN32 OR CYGWIN OR (ANDROID AND LLVM_POLLY_LINK_INTO_TOOLS)) AND LLVM_ENABLE_PIC)'
-        if guard in config:
-            exports.write_text(config.replace(guard, replacement, 1), 'utf-8')
-    if condition in text:
-        path.write_text(text.replace(condition, android), 'utf-8')
+        export_guards = [match for match in condition.finditer(config)
+                         if 'WIN32' in match[1] and 'LLVM_ENABLE_PIC' in match[1]
+                         and 'LLVMPolly' in config[match.end():]]
+        if len(export_guards) == 1 and marker not in config:
+            start, end = export_guards[0].span(1)
+            config = config[:end] + f' AND NOT ({marker})' + config[end:]
+            exports.write_text(config, 'utf-8')
     return True
 
 
@@ -218,7 +258,7 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
             f"-DCMAKE_INSTALL_PREFIX={prefix}", "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
             "-DCMAKE_POSITION_INDEPENDENT_CODE=ON", f"-DCMAKE_C_FLAGS={flags}",
-            f"-DCMAKE_CXX_FLAGS={flags}{_compat_headers(source)}", f"-DLLVM_ENABLE_PROJECTS={';'.join(projects)}",
+            f"-DCMAKE_CXX_FLAGS={flags}", f"-DLLVM_ENABLE_PROJECTS={';'.join(projects)}",
             "-DLLVM_TARGETS_TO_BUILD=AArch64;ARM;BPF;WebAssembly;X86;RISCV",
             "-DLLVM_HOST_TRIPLE=aarch64-linux-android28", "-DLLVM_PARALLEL_LINK_JOBS=1",
             "-DBOLT_ENABLE_RUNTIME=OFF", "-DCLANG_LINK_CLANG_DYLIB=ON", "-DLLVM_POLLY_LINK_INTO_TOOLS=ON",
@@ -263,6 +303,12 @@ def _install_llvm_tools(prefix: Path, source: Path):
         expected = [tool for tool in expected if tool not in CONFIG["bolt_tools"]]
     expected.append(f"clang-{major}")
     missing = [tool for tool in expected if not (prefix / "bin" / tool).exists()]
+    bolt_sources = {
+        'llvm-bolt-binary-analysis': source / 'bolt/tools/binary-analysis/CMakeLists.txt',
+    }
+    absent_upstream = [tool for tool in missing if tool in bolt_sources
+                       and not bolt_sources[tool].is_file()]
+    missing = [tool for tool in missing if tool not in absent_upstream]
     if not has_bolt:
         missing.extend(tool for tool in CONFIG["bolt_tools"] if tool not in missing)
     omitted_paths = []
@@ -289,7 +335,7 @@ def _install_llvm_tools(prefix: Path, source: Path):
         omitted_paths.extend(name for name in CONFIG["required_directories"] if not (prefix / name).is_dir())
     if not list((prefix / 'lib/clang').glob(major + '*/include')):
         raise BuildError(f"Clang {major} builtin headers are missing")
-    return {"tools": sorted(set(missing)), "paths": sorted(set(omitted_paths))}
+    return {"tools": sorted(set(missing + absent_upstream)), "paths": sorted(set(omitted_paths))}
 
 
 def _install_ndk_builtins(prefix: Path, ndk_root: Path, major: str):
@@ -357,6 +403,15 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
     else:
         expected_root = release['source_name'].removesuffix('.tar.xz')
         source = extract_source(source_archive, work / "sources", expected_root)
+    signals_patched = _patch_legacy_signals_header(source)
+    if signals_patched:
+        print('Added missing <cstdint> to historical llvm/Support/Signals.h', flush=True)
+    build_patches = []
+    if signals_patched:
+        build_patches.append('llvm/include/llvm/Support/Signals.h: include <cstdint> for uintptr_t')
+    if major <= 17:
+        if _patch_legacy_clang_shared_library(source):
+            build_patches.append('clang/tools/clang-shlib/CMakeLists.txt: link clang-cpp to LLVM')
     ndk_archive, ndk_digest = fetch_ndk(work)
     ndk_root = extract_ndk(ndk_archive, work / "ndk", "android-ndk-r28c")
     check_ndk_revision(ndk_root)
@@ -396,6 +451,7 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         "omittedTools": omitted_tools["tools"], "omittedPaths": omitted_tools["paths"],
         "bundledCompilerRt": bundled_runtime,
         "sourceComponents": source_digest.get("components", []),
+        "buildPatches": build_patches,
     }
     write_package_metadata(llvm_prefix, "llvm", version, llvm_manifest_source, build_meta)
     license_file = source / 'LICENSE.TXT'

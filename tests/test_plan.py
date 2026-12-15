@@ -1,5 +1,7 @@
 import datetime as dt
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from packager import plan, plugin, upstream
@@ -19,10 +21,17 @@ class PlanTests(unittest.TestCase):
 
     def test_backfill_is_newest_first_and_limited(self):
         versions = {'9.0.1', '10.0.1', '15.0.7', '23.1.12', '23.1.1'}
-        with patch.object(plan, 'public_releases', return_value=[]), patch.object(plan, 'latest_versions', return_value=versions):
-            self.assertEqual(plan.plan(limit=2), [dict(version='23.1.12', kinds=['llvm']),
-                                                 dict(version='23.1.1', kinds=['llvm'])])
-            self.assertEqual(len(plan.plan(limit=100)), 4)
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            (state / 'packager').mkdir()
+            (state / 'packager/failed.json').write_text('{}')
+            (state / 'packager/initial-versions.json').write_text('[]')
+            with patch.object(plan, 'ROOT', state), \
+                    patch.object(plan, 'public_releases', return_value=[]), \
+                    patch.object(plan, 'latest_versions', return_value=versions):
+                self.assertEqual(plan.plan(limit=2), [dict(version='23.1.12', kinds=['llvm']),
+                                                     dict(version='23.1.1', kinds=['llvm'])])
+                self.assertEqual(len(plan.plan(limit=100)), 4)
 
     def test_manual_version_selects_only_missing_requested_packages(self):
         with patch.object(plan, 'public_releases', return_value=[release('llvm-15.0.7')]), patch.object(plan, 'llvm_release'):
