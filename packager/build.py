@@ -383,6 +383,7 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
             "-DLLVM_INCLUDE_EXAMPLES=OFF", "-DLLVM_INCLUDE_BENCHMARKS=OFF",
             "-DCLANG_ENABLE_STATIC_ANALYZER=ON", "-DCLANG_ENABLE_ARCMT=OFF",
             "-DCLANG_TOOLS_EXTRA_INCLUDE_DOCS=OFF", "-DCLANG_DEFAULT_LINKER=lld",
+            "-DCLANG_DEFAULT_RTLIB=compiler-rt",
             "-DLLVM_APPEND_VC_REV=OFF", f"-DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android28",
         ]
         if tablegens:
@@ -653,7 +654,7 @@ def _build_plugin(out, work, ndk_root, llvm_prefix, summary, epoch):
                "set -eu\n"
                "HERE=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\n"
                f"LLVM=\"$HERE/../../../llvm/{version}/bin/clang\"\n"
-               f"exec \"$LLVM\" {new_pm}-fpass-plugin=\"$HERE/../lib/libLLVMObfuscator.so\" \"$@\"\n")
+               f"exec \"$LLVM\" {new_pm}--rtlib=compiler-rt -fpass-plugin=\"$HERE/../lib/libLLVMObfuscator.so\" \"$@\"\n")
     (ollvm_prefix / "bin/clang-ollvm").write_text(wrapper, "utf-8")
     (ollvm_prefix / "bin/clang++-ollvm").write_text(wrapper.replace("bin/clang\"", "bin/clang++\""), "utf-8")
     for path in (ollvm_prefix / "bin").iterdir():

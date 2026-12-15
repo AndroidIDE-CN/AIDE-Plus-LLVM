@@ -72,7 +72,7 @@ cmake -S . -B build-obfuscated \
 - LLVM 输入是 GitHub 上游发布页中的 `llvm-project-X.Y.Z.src.tar.xz`，必须与官方发布记录的 SHA-256 相同；上游提供 `.sig` 时还用 LLVM Release Keys 验证 GPG 签名，并限制签名密钥的完整指纹。源标签与发布页、签名者、校验值写入包内 `aide-package.json` 和 Release 说明。
 - LLVM 8.0.1 是旧式分组件发布，打包前分别验证 `llvm`、`cfe`、`clang-tools-extra`、`lld`、`polly` 的 `.sig` 后再组合；LLVM 9.0.1 和 10.0.1 均无 `.src` 后缀。9.0.1 官方整包名为 `llvm-project-9.0.1.tar.xz`，归档根目录为 `llvm-project-9.0.1`。用于它们的 LLVM Release Key 历史密钥只在其签名创建时间落于该密钥有效期内时接受，当前正式版的密钥仍要求在常规允许列表中。
 - Android NDK r28c 只作为构建工具，不放入成品。下载大小、官方 `repository2-3.xml` SHA-1 和 `source.properties` 中的 `Pkg.Revision` 都会核验。
-- Android arm64 的 `compiler-rt` builtins 从该 NDK 携带到 `lib/clang/<主版本>/lib/linux`，让独立 Clang 驱动能完成 Android 链接；完整 NDK 仍由 AIDE+ 配置的 CMake toolchain 提供 sysroot 和启动对象。NDK NOTICE 随包保留。
+- Android arm64 的 `compiler-rt` builtins 从该 NDK 携带到 `lib/clang/<版本>/lib/linux`，让独立 Clang 驱动能完成 Android 链接；完整 NDK 仍由 AIDE+ 配置的 CMake toolchain 提供 sysroot 和启动对象。旧版 Clang 直接链接时请指定 `--rtlib=compiler-rt`，避免寻找新版 NDK 已移除的 `libgcc`；新构建配方和 OLLVM 包装器会选择 compiler-rt。NDK NOTICE 随包保留。
 - Android 目标 LLVM 交叉编译前会用 Linux 宿主构建原生 `llvm-tblgen` 与 `clang-tblgen`，再将这两个宿主程序传给 Android 目标构建。
 - 字符串 pass 嵌入的 bitcode 需要旧版 LLVM 也能读取。9～18 用校验过的 NDK r21e Linux clang 生成，19 起使用 r28c。插件本身仍用 r28c 编译为 Android arm64 共享库。20.1.8 的签名需用同一历史密钥的续期自签名，GPG 仅向官方密钥包已有密钥合并更新，按签名时间核验有效期。
 - 原生 arm64 Termux/bionic 冒烟先用普通 clang 编译，再通过 `clang-ollvm` 同时启用上述四项。它检查 IR 分支增加、字符串明文消失和全局构造器出现，并实际链接运行，验证程序输出及退出码。
