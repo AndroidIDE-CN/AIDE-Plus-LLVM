@@ -118,6 +118,29 @@
       }
     },
     {
+      "id": "llvm-17.0.6",
+      "kind": "llvm",
+      "version": "17.0.6",
+      "label": "LLVM 17.0.6 · Clang 17",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-17.0.6/llvm-17.0.6-aarch64-linux-android.tar.xz",
+      "sha256": "15bdb2bbe8d8c99efa78d9b159f65306e8a0603955186505e4249456681ee37b",
+      "size": 96831776,
+      "archiveRoot": "llvm-17.0.6",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 478745579,
+      "prerelease": false,
+      "source": "LLVM 17.0.6 official source release (2023-11-28)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-17.0.6/llvm-project-17.0.6.src.tar.xz",
+        "sha256": "58a8818c60e6627064f312dbf46c02d9949956558340938b71cf731ad8bc0813"
+      },
+      "build": {
+        "packager": "541e95fa7d8fc26ce332ea53bc5b63be28364327",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "ollvm-23.1.7",
       "kind": "ollvm",
       "version": "23.1.7",
