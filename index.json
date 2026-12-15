@@ -256,6 +256,29 @@
       }
     },
     {
+      "id": "llvm-11.1.0",
+      "kind": "llvm",
+      "version": "11.1.0",
+      "label": "LLVM 11.1.0 · Clang 11",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-11.1.0/llvm-11.1.0-aarch64-linux-android.tar.xz",
+      "sha256": "743fd57b08007ce065b8faaf6907193c4b3f4292d07c106aaf3179958df4a976",
+      "size": 48365832,
+      "archiveRoot": "llvm-11.1.0",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 234253651,
+      "prerelease": false,
+      "source": "LLVM 11.1.0 official source release (2021-02-17)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-11.1.0/llvm-project-11.1.0.src.tar.xz",
+        "sha256": "74d2529159fd118c3eac6f90107b5611bccc6f647fdea104024183e8d5e25831"
+      },
+      "build": {
+        "packager": "3a1580ea9cb14f8c650d55d7f1140d66b55e2053",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "llvm-10.0.1",
       "kind": "llvm",
       "version": "10.0.1",
