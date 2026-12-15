@@ -35,11 +35,11 @@
     "time": "2026-12-15T11:56:21+00:00"
   },
   "llvm-15.0.7": {
-    "attempts": 2,
-    "reason": "package 15.0.7 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::SmallVectorBase<unsigned long>::grow_pod(void*, unsigned long, unsigned long)",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49523221136/attempts/1",
-    "status": "retry",
-    "time": "2026-12-15T12:19:18+00:00"
+    "attempts": 3,
+    "reason": "package 15.0.7 / Build authenticated LLVM packages — ld.lld: error: undefined symbol: llvm::X86::isUD1(unsigned int)",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49552809590/attempts/1",
+    "status": "hold",
+    "time": "2026-12-15T14:27:01+00:00"
   },
   "llvm-9.0.1": {
     "attempts": 5,
