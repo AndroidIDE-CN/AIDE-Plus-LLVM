@@ -12,6 +12,17 @@ def release(tag):
 
 
 class PlanTests(unittest.TestCase):
+    def setUp(self):
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        root = Path(state.name)
+        (root / 'packager').mkdir()
+        (root / 'packager/failed.json').write_text('{}')
+        (root / 'packager/initial-versions.json').write_text('[]')
+        patcher = patch.object(plan, 'ROOT', root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_paginate_stable_versions(self):
         first = [release('llvmorg-10.0.1')] * 100
         second = [release('llvmorg-' + v) for v in ['8.0.1', '9.0.1', '10.0.0', '10.0.12', '99.0.0-rc1']]
@@ -21,17 +32,10 @@ class PlanTests(unittest.TestCase):
 
     def test_backfill_is_newest_first_and_limited(self):
         versions = {'9.0.1', '10.0.1', '15.0.7', '23.1.12', '23.1.1'}
-        with tempfile.TemporaryDirectory() as directory:
-            state = Path(directory)
-            (state / 'packager').mkdir()
-            (state / 'packager/failed.json').write_text('{}')
-            (state / 'packager/initial-versions.json').write_text('[]')
-            with patch.object(plan, 'ROOT', state), \
-                    patch.object(plan, 'public_releases', return_value=[]), \
-                    patch.object(plan, 'latest_versions', return_value=versions):
-                self.assertEqual(plan.plan(limit=2), [dict(version='23.1.12', kinds=['llvm']),
-                                                     dict(version='23.1.1', kinds=['llvm'])])
-                self.assertEqual(len(plan.plan(limit=100)), 4)
+        with patch.object(plan, 'public_releases', return_value=[]), patch.object(plan, 'latest_versions', return_value=versions):
+            self.assertEqual(plan.plan(limit=2), [dict(version='23.1.12', kinds=['llvm']),
+                                                 dict(version='23.1.1', kinds=['llvm'])])
+            self.assertEqual(len(plan.plan(limit=100)), 4)
 
     def test_manual_version_selects_only_missing_requested_packages(self):
         with patch.object(plan, 'public_releases', return_value=[release('llvm-15.0.7')]), patch.object(plan, 'llvm_release'):

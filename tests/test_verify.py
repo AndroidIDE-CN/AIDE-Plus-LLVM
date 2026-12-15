@@ -10,6 +10,14 @@ from packager.upstream import CONFIG
 
 
 class VerifyTests(unittest.TestCase):
+    def test_historical_omission_cannot_hide_required_compiler_or_modern_tool(self):
+        omissions = {'omittedTools': ['llvm-bolt-binary-analysis', 'clang', 'opt']}
+        self.assertIn('llvm-bolt-binary-analysis', verify._required_llvm_tools('19.1.7', {}))
+        self.assertNotIn('llvm-bolt-binary-analysis', verify._required_llvm_tools('19.1.7', omissions))
+        self.assertIn('clang', verify._required_llvm_tools('19.1.7', omissions))
+        self.assertIn('opt', verify._required_llvm_tools('19.1.7', omissions))
+        self.assertIn('llvm-bolt-binary-analysis', verify._required_llvm_tools('20.1.8', omissions))
+
     def test_polly_module_is_optional_only_for_android_with_builtin_polly(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

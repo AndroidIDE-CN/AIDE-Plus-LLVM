@@ -54,6 +54,18 @@ def _elf_info(readelf: Path, path: Path):
     return type_line, bool(interpreter), interpreter[0] if interpreter else "", needed, runpath
 
 
+def _required_llvm_tools(version, source):
+    major = int(version.split('.', 1)[0])
+    if major < CONFIG['full_tool_parity_major']:
+        return CONFIG['core_tools']
+    tools = CONFIG['required_tools']
+    # Upstream first adds bolt/tools/binary-analysis in LLVM 20. Arbitrary
+    # omittedTools entries must never disable other required tool checks.
+    if major < 20 and 'llvm-bolt-binary-analysis' in source.get('omittedTools', []):
+        return [name for name in tools if name != 'llvm-bolt-binary-analysis']
+    return tools
+
+
 def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expected_version: str,
                    dependency_root: Path | None = None):
     readelf = ndk_root / "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
@@ -136,9 +148,7 @@ def verify_package(package_root: Path, ndk_root: Path, expected_kind: str, expec
     if issues:
         raise VerifyError("\n".join(issues))
     if expected_kind == "llvm":
-        tools = CONFIG["required_tools"]
-        if int(expected_version.split(".", 1)[0]) < CONFIG["full_tool_parity_major"]:
-            tools = CONFIG["core_tools"]
+        tools = _required_llvm_tools(expected_version, data.get('source', {}))
         missing = [name for name in tools if not (package_root / "bin" / name).exists()]
         if missing:
             raise VerifyError("missing required tools: " + ", ".join(missing))
