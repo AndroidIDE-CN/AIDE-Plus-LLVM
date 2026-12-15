@@ -31,8 +31,14 @@ manifest = json.loads((out / f'{kind}-{version}.json').read_text())
 asset = f'{kind}-{version}-aarch64-linux-android.tar.xz'
 expected = {'kind': kind, 'version': version, 'asset': asset, 'archiveRoot': f'{kind}-{version}',
             'size': (out / asset).stat().st_size, 'sha256': smoke['sha256'][kind], 'minApi': 28}
+expected_commit = os.environ['GITHUB_SHA']
+artifact_run = os.environ.get('PACKAGE_ARTIFACT_RUN', '')
+if artifact_run:
+    from packager.recovery import validated_run
+    original_run = validated_run(artifact_run, version, kind)
+    expected_commit = original_run['head_sha']
 if (smoke['exit_status'] != 0 or smoke['llvm_version'] != version or kind not in smoke['kinds']
-        or build['version'] != version or build['build']['packager'] != os.environ['GITHUB_SHA']
+        or build['version'] != version or build['build']['packager'] != expected_commit
         or manifest['build'] != build['build'] or package['sha256'] != expected['sha256']
         or not expected.items() <= manifest['package'].items()
         or (out / (asset + '.sha256')).read_text().split() != [expected['sha256'], asset]):
@@ -53,6 +59,9 @@ lines = [
     f"- Packager commit/date: `{build['build']['packager']}` / {build['build']['date']}",
     f"- Arm64 Termux/bionic smoke: exit {smoke['exit_status']}",
 ]
+if artifact_run:
+    lines.extend([f"- Original artifact run: {original_run['html_url']}",
+                  f"- Verification workflow commit: `{os.environ['GITHUB_SHA']}`"])
 if kind == "ollvm":
     if (smoke['sha256']['llvm'] != manifest['source']['llvmPackageSha256'] or
             'IR branches: ' not in smoke['stdout'] or manifest['source']['pluginCommit'] != commit):

@@ -6,7 +6,7 @@ import sys
 from .upstream import CONFIG, VERSION_RE, api
 
 
-def validate(run_id, version, kind):
+def validated_run(run_id, version, kind):
     if not re.fullmatch(r'[1-9][0-9]*', run_id):
         raise ValueError('artifact_run must be a positive workflow run ID')
     if kind != 'llvm' or not VERSION_RE.fullmatch(version):
@@ -33,6 +33,11 @@ def validate(run_id, version, kind):
     for name in required:
         if not any(job['name'] == name and job['conclusion'] == 'success' for job in jobs):
             raise ValueError('artifact source lacks a successful job: ' + name)
+    return run
+
+
+def validate(run_id, version, kind):
+    run = validated_run(run_id, version, kind)
     return f'Reuse LLVM {version} artifacts from {run["html_url"]}; rerun ELF, bionic smoke and publish gates'
 
 
