@@ -1,9 +1,1 @@
-{
-  "llvm-12.0.1": {
-    "attempts": 5,
-    "reason": "package 12.0.1 / Build authenticated LLVM packages — ld.lld: error: version script assignment of 'LLVM_12' to symbol 'LLVMRemarkStringGetData' failed: symbol not defined",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49558303592/attempts/1",
-    "status": "hold",
-    "time": "2026-12-15T15:04:18+00:00"
-  }
-}
+{}
