@@ -1,10 +1,10 @@
 {
   "llvm-10.0.1": {
-    "attempts": 5,
-    "reason": "package 10.0.1 / Build authenticated LLVM packages — ld.lld: error: version script assignment of 'LLVM_10' to symbol 'LLVMCreateDisasm' failed: symbol not defined",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49540820857/attempts/1",
+    "attempts": 6,
+    "reason": "package 10.0.1 / Build authenticated LLVM packages — ld.lld: error: version script assignment of 'LLVM_10' to symbol 'LLVMRemarkStringGetData' failed: symbol not defined",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49551553491/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T13:14:15+00:00"
+    "time": "2026-12-15T14:18:08+00:00"
   },
   "llvm-11.1.0": {
     "attempts": 4,
