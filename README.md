@@ -105,9 +105,9 @@ python3 -m packager verify --version 23.1.7 --out out --work .work
 python3 -m packager smoke --out out --work .work-smoke
 ```
 
-## Daily updates and recovery
+## Updates and recovery
 
-[release.yml](.github/workflows/release.yml) scans every page of official public LLVM Releases at 03:23 UTC daily, excludes prereleases and sorts by numeric version, newest first. Scheduled runs select up to two versions with parallelism two. Manual batches allow `limit` up to four. A missing compiler is published independently. Subsequent scans pick up its plugin and rebuild existing plugin tags when any contributing branch changes. A new major inherits the current LLVM recipe. Its plugin waits for an `upgrade: (llvm N)` subject among the last 100 commits on `main` or a reviewed `confirmed_major` update. A waiting record and issue track unsupported majors.
+[release.yml](.github/workflows/release.yml) scans every page of official public LLVM Releases when run manually (there is no schedule), excludes prereleases and sorts by numeric version, newest first. A batch selects up to two versions by default with parallelism two; `limit` allows up to four. A missing compiler is published independently. Subsequent scans pick up its plugin and rebuild existing plugin tags when any contributing branch changes. A new major inherits the current LLVM recipe. Its plugin waits for an `upgrade: (llvm N)` subject among the last 100 commits on `main` or a reviewed `confirmed_major` update. A waiting record and issue track unsupported majors.
 
 Check [Actions](../../actions/workflows/release.yml), [failure records](packager/failed.json) and [build-failure issues](../../issues?q=label%3Abuild-failure). Automatic retries wait at least 24 hours per package. Three failed attempts put it on hold. One issue per version tracks unresolved holds and waiting states. Publication clears the matching record and closes the issue once all records are resolved. Permanent skips require a reason in `packager/initial-versions.json`. Explicit version selection bypasses cooldown and holds. Use `rebuild=true` to replace published assets.
 
