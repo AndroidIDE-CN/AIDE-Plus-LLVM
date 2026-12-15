@@ -1,11 +1,4 @@
 {
-  "llvm-10.0.1": {
-    "attempts": 9,
-    "reason": "publish 10.0.1 / Publish this version after its own smoke succeeds — failure",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49591691238/attempts/1",
-    "status": "hold",
-    "time": "2026-12-15T16:39:21+00:00"
-  },
   "llvm-11.1.0": {
     "attempts": 7,
     "reason": "publish 11.1.0 / Publish this version after its own smoke succeeds — failure",
