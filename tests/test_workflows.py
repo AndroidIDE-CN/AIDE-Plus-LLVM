@@ -23,6 +23,15 @@ class WorkflowTests(unittest.TestCase):
         for workflow in (ROOT / ".github/workflows").glob("*.yml"):
             self.assertNotIn("AIDE-Plus-Private", workflow.read_text("utf-8"))
 
+    def test_release_workflows_never_start_or_chain_batches_automatically(self):
+        expected = {'release.yml': {'workflow_dispatch'}, 'package.yml': {'workflow_call'},
+                    'ci.yml': {'pull_request', 'workflow_dispatch'}}
+        for name, triggers in expected.items():
+            text = (ROOT / '.github/workflows' / name).read_text('utf-8')
+            event_block = re.search(r'(?ms)^on:\n(.*?)(?=^\S)', text)[1]
+            self.assertEqual(set(re.findall(r'(?m)^  ([a-z_]+):', event_block)), triggers, name)
+            self.assertNotRegex(text, r'gh\s+(workflow\s+run|api\s+[^\n]*dispatches)', name)
+
 
 if __name__ == "__main__":
     unittest.main()
