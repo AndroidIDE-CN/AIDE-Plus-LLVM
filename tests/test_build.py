@@ -3,10 +3,31 @@ import unittest
 from pathlib import Path
 
 from unittest.mock import patch
-from packager.build import _prepare_ollvm_source, _build_plugin_headers, _compat_headers
+from packager.build import _prepare_ollvm_source, _build_plugin_headers, _compat_headers, _cmake_configure
 
 
 class OllvmBuildIntegrationTests(unittest.TestCase):
+    def test_legacy_polly_is_skipped_and_newer_versions_keep_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'source'
+            (source / 'llvm').mkdir(parents=True)
+            (source / 'polly').mkdir()
+            (source / 'clang').mkdir()
+            (source / 'clang-tools-extra').mkdir()
+            (source / 'lld').mkdir()
+            ndk = root / 'ndk'
+            (ndk / 'build/cmake').mkdir(parents=True)
+            with patch('packager.build._run') as run:
+                _cmake_configure(source, root / 'build9', root / 'prefix9', ndk, '9.0.1', 0,
+                                 tablegens=None)
+                _cmake_configure(source, root / 'build11', root / 'prefix11', ndk, '11.1.0', 0,
+                                 tablegens=None)
+            configured = [call.args[0] for call in run.call_args_list]
+            self.assertFalse(any('polly' in next(x for x in cmd if x.startswith('-DLLVM_ENABLE_PROJECTS='))
+                                 for cmd in configured[:1]))
+            self.assertIn('polly', next(x for x in configured[1] if x.startswith('-DLLVM_ENABLE_PROJECTS=')))
+
     def test_signals_header_without_standard_declarations(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)

@@ -208,7 +208,7 @@ def _cmake_configure(source: Path, build: Path, prefix: Path, ndk: Path, version
             print('Using Polly inside LLVM tools, omitting standalone LLVMPolly.so', flush=True)
         projects = ["clang", "clang-tools-extra", "lld"]
         for optional in ("bolt", "polly"):
-            if (source / optional).is_dir():
+            if (source / optional).is_dir() and not (optional == 'polly' and int(version.split('.')[0]) <= 10):
                 projects.append(optional)
         command = [
             "cmake", "-S", source / "llvm", "-B", build, "-G", "Ninja",
@@ -385,6 +385,8 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         if license_file.is_file():
             shutil.copyfile(license_file, llvm_prefix / f'LICENSE-{name}.TXT')
     omitted_tools = _install_llvm_tools(llvm_prefix, source)
+    if int(version.split('.')[0]) <= 10 and (source / 'polly').is_dir():
+        omitted_tools['paths'].append('polly (not built: legacy ISL API incompatibility)')
     bundled_runtime = _install_ndk_builtins(llvm_prefix, ndk_root, version.split(".", 1)[0])
     llvm_manifest_source = {
         "repository": CONFIG["upstream"], "tag": release["tag"], "url": release["release_url"],
