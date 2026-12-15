@@ -7,11 +7,11 @@
     "time": "2026-12-15T15:25:25+00:00"
   },
   "llvm-11.1.0": {
-    "attempts": 5,
-    "reason": "package 11.1.0 / Build authenticated LLVM packages — ld.lld: error: version script assignment of 'LLVM_11' to symbol 'LLVMRemarkStringGetData' failed: symbol not defined",
-    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49552339876/attempts/1",
+    "attempts": 6,
+    "reason": "bionic-smoke 11.1.0 / Run tools in Termux bionic and link a native executable — /ndk/sysroot/usr/include/stdio.h:62:29: error: expected ')'",
+    "run": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49565729022/attempts/1",
     "status": "hold",
-    "time": "2026-12-15T14:29:54+00:00"
+    "time": "2026-12-15T15:29:47+00:00"
   },
   "llvm-12.0.1": {
     "attempts": 5,
