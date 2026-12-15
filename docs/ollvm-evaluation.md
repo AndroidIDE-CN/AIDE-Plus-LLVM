@@ -27,11 +27,23 @@ During review, local Linux clang 18, 19 and 20 loaded the plugins, compiled the 
 
 On 2026-12-15, a Linux LLVM 14.0.6 build also compiled the legacy branch combination, loaded it through a wrapper, checked removal of the test string literal and presence of global constructors, changed IR branch instructions from 2 to 21, and linked and ran the program with exit 0. This is additional API compatibility evidence, not an Android release claim.
 
-The following public packages have complete Android acceptance results. Each run built the plugin against the published matching LLVM library, passed archive and API 28 ELF checks, and ran the four-pass wrapper smoke on native arm64 Termux/bionic. All four report `IR branches: 2 -> 21` and exit 0.
+The following public packages have complete Android acceptance results. Each run built the plugin against the published matching LLVM library, passed archive and API 28 ELF checks, and ran the four-pass wrapper smoke on native arm64 Termux/bionic. Each smoke removed the plaintext test string, checked a global constructor, increased IR branch instructions, linked through `clang-ollvm` and ran the resulting executable with exit 0. Branch counts vary across LLVM optimizer versions.
 
-| Published OLLVM | Acceptance run |
-|---|---|
-| 20.1.8 | [49453761563](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49453761563) |
-| 21.1.8 | [49445646871](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445646871) |
-| 22.1.8 | [49445641421](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445641421) |
-| 23.1.7 | [49445208206](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445208206) |
+| Published OLLVM | IR branches (plain → plugin) | Acceptance run |
+|---|---|---|
+| 9.0.1 | 2 → 24 | [49596740776](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49596740776) |
+| 10.0.1 | 2 → 24 | [49596228444](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49596228444) |
+| 11.1.0 | 2 → 9 | [49598035263](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49598035263) |
+| 13.0.1 | 2 → 21 | [49589883721](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49589883721) |
+| 14.0.6 | 2 → 21 | [49596236353](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49596236353) |
+| 16.0.6 | 2 → 21 | [49541611226](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49541611226) |
+| 17.0.6 | 2 → 21 | [49536606339](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49536606339) |
+| 18.1.8 | 2 → 21 | [49534437243](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49534437243) |
+| 19.1.7 | 2 → 21 | [49538244501](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49538244501) |
+| 20.1.8 | 2 → 21 | [49453761563](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49453761563) |
+| 21.1.8 | 2 → 21 | [49445646871](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445646871) |
+| 22.1.8 | 2 → 21 | [49445641421](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445641421) |
+| 23.1.7 | 2 → 21 | [49445208206](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445208206) |
+| 23.1.8 | 2 → 21 | [49557819307](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49557819307) |
+
+LLVM/OLLVM 12.0.1 and 15.0.7 are still awaiting the current batch's final results. They are not acceptance claims in this table. Updates and retries run only when a user manually invokes the workflow; no schedule, push trigger or next-batch dispatch is configured.
