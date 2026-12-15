@@ -9,6 +9,10 @@ on:
       kinds:
         required: true
         type: string
+      artifact_run:
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: llvm-package-${{ inputs.version }}
@@ -22,6 +26,7 @@ defaults:
 
 jobs:
   host:
+    if: ${{ inputs.artifact_run == '' }}
     name: native generators ${{ inputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -65,24 +70,29 @@ jobs:
           retention-days: 2
   build:
     needs: host
+    if: ${{ !cancelled() && (needs.host.result == 'success' || (needs.host.result == 'skipped' && inputs.artifact_run != '')) }}
     name: package ${{ inputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     permissions:
+      actions: read
       contents: read
     env:
       LLVM_VERSION: ${{ inputs.version }}
       PACKAGE_KINDS: ${{ inputs.kinds }}
       GITHUB_TOKEN: ${{ github.token }}
       GH_TOKEN: ${{ github.token }}
+      PACKAGE_ARTIFACT_RUN: ${{ inputs.artifact_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ inputs.artifact_run == '' }}
         with:
           name: native-${{ inputs.version }}
       - name: Reclaim temporary runner disk space
+        if: ${{ inputs.artifact_run == '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/generators"
           tar -xzf native.tar.gz -C "$RUNNER_TEMP/generators"
@@ -90,6 +100,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /usr/local/lib/android/sdk
           df -h /
       - name: Install native build and inspection tools
+        if: ${{ inputs.artifact_run == '' }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -q -y --no-install-recommends python3-venv python3-pip ninja-build gnupg xz-utils binutils xxd
@@ -101,7 +112,20 @@ jobs:
           ninja --version
           gpg --version | head -n 1
       - name: Build authenticated LLVM packages
+        if: ${{ inputs.artifact_run == '' }}
         run: python3 -m packager build --version "$LLVM_VERSION" --kinds "$PACKAGE_KINDS" --out out --work .work
+      - name: Validate the explicitly selected completed artifact run
+        if: ${{ inputs.artifact_run != '' }}
+        run: python3 -m packager.recovery "$PACKAGE_ARTIFACT_RUN" "$LLVM_VERSION" "$PACKAGE_KINDS"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ inputs.artifact_run != '' }}
+        with:
+          name: packages-${{ inputs.version }}
+          path: out
+          run-id: ${{ inputs.artifact_run }}
+          github-token: ${{ github.token }}
+      - name: Check artifact checksums before verification and smoke
+        run: (cd out && sha256sum --check *.sha256)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ inputs.version }}
@@ -116,6 +140,7 @@ jobs:
   verify:
     name: verify ELF ${{ inputs.version }}
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -139,6 +164,7 @@ jobs:
   smoke:
     name: bionic-smoke ${{ inputs.version }}
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
@@ -170,7 +196,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.ref == 'refs/heads/main' && github.repository == 'AndroidIDE-CN/AIDE-Plus-LLVM'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.repository == 'AndroidIDE-CN/AIDE-Plus-LLVM' && needs.build.result == 'success' && needs.verify.result == 'success' && needs.smoke.result == 'success' }}
     name: publish ${{ inputs.version }}
     needs: [build, verify, smoke]
     runs-on: ubuntu-24.04

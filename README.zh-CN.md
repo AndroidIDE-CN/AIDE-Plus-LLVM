@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-**OLLVM 23.1.7 是 LLVM 23.1.7 的混淆插件，需要先安装同版本 LLVM 包（约 112 MB）。** 插件库约 300 KB，包装器复用已安装的 Clang，因此压缩包不到 1 MB 很正常。其他版本也必须逐位匹配，下载大小见各自 Release。
+**OLLVM 23.1.8 是 LLVM 23.1.8 的混淆插件，需要先安装同版本 LLVM 包（约 112 MB）。** 插件库约 300 KB，包装器复用已安装的 Clang，因此压缩包不到 1 MB 很正常。其他版本也必须逐位匹配，下载大小见各自 Release。
 
 为 AIDE+ 在 arm64 Android（API 28 及以上）上提供官方 LLVM / Clang 工具链和 OLLVM 混淆 pass。包内程序面向 **Android bionic** 编译，
 动态链接 `/system/bin/linker64`；不把第三方静态 LLVM 二进制改名后直接交给用户，也不要求用 PRoot 才能运行。
@@ -119,5 +119,13 @@ gh workflow run release.yml --ref main -f kind=llvm -f version=14.0.6
 gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuild=true
 gh run list --workflow release.yml
 ```
+
+如果 LLVM 已打包并通过 ELF 检查，只因冒烟脚本问题未发布，修好脚本后可显式复用原 run 的产物，省去重新编译：
+
+```sh
+gh workflow run release.yml --ref main -f kind=llvm -f version=10.0.1 -f artifact_run=49565587950
+```
+
+`artifact_run` 只用于指定的单个 LLVM 版本，来源必须是本仓库 `main` 的已完成手动 Release run，且对应版本打包和 ELF job 成功、产物尚未过期（保存 7 天）。恢复流程核对摘要，重新执行当前 ELF、原生 arm64 bionic 冒烟和发布门禁，保留产物原有构建 commit。没有后续批次自动派发；LLVM 发布后需手动运行同版 OLLVM。
 
 仓库打包脚本采用 MIT 许可证。LLVM 与 OLLVM 上游许可全文、源码 commit、来源链接与改动说明随各自包一起提供。

@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-**OLLVM 23.1.7 is an obfuscation plugin for LLVM 23.1.7. Install the matching LLVM package first (~112 MB).** A plugin library around 300 KB plus two wrappers can easily compress to under 1 MB because Clang comes from the LLVM package. Match all three version numbers. Each Release lists the download size.
+**OLLVM 23.1.8 is an obfuscation plugin for LLVM 23.1.8. Install the matching LLVM package first (~112 MB).** A plugin library around 300 KB plus two wrappers can easily compress to under 1 MB because Clang comes from the LLVM package. Match all three version numbers. Each Release lists the download size.
 
 Builds official LLVM/Clang tools and an OLLVM pass for arm64 Android (API 28+). Shipped executables target **Android bionic** and dynamically use `/system/bin/linker64`; the packages are not renamed static Linux binaries and do not require PRoot to launch.
 
@@ -118,5 +118,13 @@ gh workflow run release.yml --ref main -f kind=llvm -f version=14.0.6
 gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuild=true
 gh run list --workflow release.yml
 ```
+
+When an LLVM build and ELF verification succeeded but a smoke script prevented publication, explicitly reuse its artifacts after fixing the script:
+
+```sh
+gh workflow run release.yml --ref main -f kind=llvm -f version=10.0.1 -f artifact_run=49565587950
+```
+
+`artifact_run` requires one explicit LLVM version and a completed manual Release run on this repository's `main`, with successful package and ELF jobs and unexpired artifacts (retained for seven days). Recovery checks digests and reruns the current ELF, native arm64 bionic smoke and publication gates while preserving the original build commit. No workflow dispatches another batch; run the matching OLLVM workflow manually after publishing LLVM.
 
 Packaging scripts use the MIT license. Each archive carries the upstream licenses, source commit, source URLs, and build notes.

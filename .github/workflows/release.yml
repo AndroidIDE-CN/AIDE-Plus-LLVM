@@ -20,6 +20,10 @@ on:
         description: Replace this repository's same-version Release assets
         type: boolean
         default: false
+      artifact_run:
+        description: Reuse verified LLVM artifacts from this completed manual run (requires kind=llvm and version)
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -45,6 +49,7 @@ jobs:
       PACKAGE_VERSION: ${{ inputs.version }}
       PACKAGE_LIMIT: ${{ inputs.limit || 2 }}
       PACKAGE_REBUILD: ${{ inputs.rebuild }}
+      PACKAGE_ARTIFACT_RUN: ${{ inputs.artifact_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +57,9 @@ jobs:
       - name: Plan stable upstream releases
         id: plan
         run: |
+          if [[ -n "$PACKAGE_ARTIFACT_RUN" ]]; then
+            python3 -m packager.recovery "$PACKAGE_ARTIFACT_RUN" "$PACKAGE_VERSION" "$PACKAGE_KIND"
+          fi
           args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json --exclude-active)
           if [[ -n "$PACKAGE_VERSION" ]]; then args+=(--version "$PACKAGE_VERSION"); fi
           if [[ "$PACKAGE_REBUILD" == "true" ]]; then args+=(--force); fi
@@ -69,11 +77,13 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     permissions:
+      actions: read
       contents: write
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ matrix.version }}
       kinds: ${{ join(matrix.kinds, ',') }}
+      artifact_run: ${{ inputs.artifact_run || '' }}
 
   outcomes:
     needs: [plan, package]
