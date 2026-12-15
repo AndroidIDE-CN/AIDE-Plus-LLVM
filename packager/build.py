@@ -207,6 +207,24 @@ def _patch_legacy_hello_plugin(source: Path):
     return True
 
 
+def _patch_legacy_lto_exports(source: Path):
+    """Keep LLVM C disassembler symbols out of LTO's map when libLLVM owns them."""
+    exports = source / 'llvm/tools/lto/lto.exports'
+    if not exports.is_file():
+        return False
+    text = exports.read_text('utf-8')
+    disassembler_symbols = {
+        'LLVMCreateDisasm', 'LLVMCreateDisasmCPU', 'LLVMDisasmDispose',
+        'LLVMDisasmInstruction', 'LLVMSetDisasmOptions', 'LLVMCreateDisasmCPUFeatures',
+    }
+    present = disassembler_symbols.intersection(line.strip() for line in text.splitlines())
+    if not present:
+        return False
+    lines = text.splitlines(keepends=True)
+    exports.write_text(''.join(line for line in lines if line.strip() not in present), 'utf-8')
+    return True
+
+
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -462,6 +480,8 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
         build_patches.append('polly/lib/External/ppcg/print.c: include <isl/id.h> for ISL ID declarations')
     if _patch_legacy_hello_plugin(source):
         build_patches.append('llvm/lib/Transforms/Hello/CMakeLists.txt: skip build-tree Hello plugin on Android')
+    if _patch_legacy_lto_exports(source):
+        build_patches.append('llvm/tools/lto/lto.exports: use libLLVM exports for disassembler C API')
     if major <= 17:
         if _patch_legacy_clang_shared_library(source):
             build_patches.append('clang/tools/clang-shlib/CMakeLists.txt: link clang-cpp to LLVM')

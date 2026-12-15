@@ -158,6 +158,20 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             self.assertIn('if (NOT ANDROID)\n' + target + '\nendif()', text)
             self.assertFalse(_patch_legacy_hello_plugin(source))
 
+    def test_historical_lto_map_defers_disassembler_symbols_to_libllvm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            exports = source / 'llvm/tools/lto/lto.exports'
+            exports.parent.mkdir(parents=True)
+            symbols = ('lto_get_version\nLLVMCreateDisasm\nLLVMCreateDisasmCPU\n'
+                       'LLVMDisasmDispose\nLLVMDisasmInstruction\nLLVMSetDisasmOptions\n'
+                       'LLVMCreateDisasmCPUFeatures\n')
+            exports.write_text(symbols)
+            from packager.build import _patch_legacy_lto_exports
+            self.assertTrue(_patch_legacy_lto_exports(source))
+            self.assertEqual(exports.read_text(), 'lto_get_version\n')
+            self.assertFalse(_patch_legacy_lto_exports(source))
+
     def test_llvm_9_plugin_uses_legacy_lower_switch_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
