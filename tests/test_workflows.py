@@ -31,6 +31,10 @@ class WorkflowTests(unittest.TestCase):
             event_block = re.search(r'(?ms)^on:\n(.*?)(?=^\S)', text)[1]
             self.assertEqual(set(re.findall(r'(?m)^  ([a-z_]+):', event_block)), triggers, name)
             self.assertNotRegex(text, r'gh\s+(workflow\s+run|api\s+[^\n]*dispatches)', name)
+        release = (ROOT / '.github/workflows/release.yml').read_text('utf-8')
+        self.assertIn('wait_only:', release)
+        self.assertIn("matrix='[]'", release)
+        self.assertIn('wait_only requires kind=all with no version or artifact_run', release)
 
 
 if __name__ == "__main__":

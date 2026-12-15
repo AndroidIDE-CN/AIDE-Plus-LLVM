@@ -120,6 +120,12 @@ gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuil
 gh run list --workflow release.yml
 ```
 
+只记录暂不支持的新 OLLVM 大版本并同步 issue，不生成任何构建矩阵：
+
+```sh
+gh workflow run release.yml --ref main -f kind=all -f wait_only=true
+```
+
 如果 LLVM 已打包并通过 ELF 检查，只因冒烟脚本问题未发布，修好脚本后可显式复用原 run 的产物，省去重新编译：
 
 ```sh

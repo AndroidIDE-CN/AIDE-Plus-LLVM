@@ -24,6 +24,10 @@ on:
         description: Reuse verified LLVM artifacts from this completed manual run (requires kind=llvm and version)
         type: string
         default: ""
+      wait_only:
+        description: Record unsupported OLLVM majors and sync issues without building packages (requires kind=all and no version)
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -50,6 +54,7 @@ jobs:
       PACKAGE_LIMIT: ${{ inputs.limit || 2 }}
       PACKAGE_REBUILD: ${{ inputs.rebuild }}
       PACKAGE_ARTIFACT_RUN: ${{ inputs.artifact_run }}
+      PACKAGE_WAIT_ONLY: ${{ inputs.wait_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,14 +62,25 @@ jobs:
       - name: Plan stable upstream releases
         id: plan
         run: |
-          if [[ -n "$PACKAGE_ARTIFACT_RUN" ]]; then
-            python3 -m packager.recovery "$PACKAGE_ARTIFACT_RUN" "$PACKAGE_VERSION" "$PACKAGE_KIND"
+          if [[ "$PACKAGE_WAIT_ONLY" == "true" ]]; then
+            if [[ "$PACKAGE_KIND" != "all" || -n "$PACKAGE_VERSION" || -n "$PACKAGE_ARTIFACT_RUN" ]]; then
+              echo 'wait_only requires kind=all with no version or artifact_run' >&2
+              exit 2
+            fi
+            args=(--kind all --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json --exclude-active)
+            python3 -m packager plan "${args[@]}" > plan.json
+            echo 'Status-only upstream support check. No package builds will be dispatched.' | tee -a "$GITHUB_STEP_SUMMARY"
+            matrix='[]'
+          else
+            if [[ -n "$PACKAGE_ARTIFACT_RUN" ]]; then
+              python3 -m packager.recovery "$PACKAGE_ARTIFACT_RUN" "$PACKAGE_VERSION" "$PACKAGE_KIND"
+            fi
+            args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json --exclude-active)
+            if [[ -n "$PACKAGE_VERSION" ]]; then args+=(--version "$PACKAGE_VERSION"); fi
+            if [[ "$PACKAGE_REBUILD" == "true" ]]; then args+=(--force); fi
+            python3 -m packager plan "${args[@]}" | tee plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+            matrix=$(python3 -c 'import json; print(json.dumps(json.load(open("plan.json")), separators=(",", ":")))')
           fi
-          args=(--kind "$PACKAGE_KIND" --limit "$PACKAGE_LIMIT" --repository "$GITHUB_REPOSITORY" --waiting waiting.json --exclude-active)
-          if [[ -n "$PACKAGE_VERSION" ]]; then args+=(--version "$PACKAGE_VERSION"); fi
-          if [[ "$PACKAGE_REBUILD" == "true" ]]; then args+=(--force); fi
-          python3 -m packager plan "${args[@]}" | tee plan.json | tee -a "$GITHUB_STEP_SUMMARY"
-          matrix=$(python3 -c 'import json; print(json.dumps(json.load(open("plan.json")), separators=(",", ":")))')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "waiting=$(cat waiting.json)" >> "$GITHUB_OUTPUT"
 

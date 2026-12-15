@@ -119,6 +119,12 @@ gh workflow run release.yml --ref main -f kind=ollvm -f version=23.1.7 -f rebuil
 gh run list --workflow release.yml
 ```
 
+Record unsupported OLLVM majors and sync issues without creating a build matrix:
+
+```sh
+gh workflow run release.yml --ref main -f kind=all -f wait_only=true
+```
+
 When an LLVM build and ELF verification succeeded but a smoke script prevented publication, explicitly reuse its artifacts after fixing the script:
 
 ```sh
