@@ -8,7 +8,7 @@ Rechecked 2026-12-15. A candidate range is a build policy. Only successful Andro
 | [EShard legacy](https://github.com/eshard/obfuscator-llvm/tree/25ad72bf72d8c9522c21f74101daa78e47b17c19) | 2023-06-21 LLVM 15/16 compatibility branch | Classic function passes, lacks string pass | Standalone plugin, combined with selected `main` files | Same NCSA text checked separately. Selected for the pre-19 function pass APIs. |
 | [KomiMoe/Arkari](https://github.com/KomiMoe/Arkari/tree/a9a96585fc3f09d9991a638340cbb5100793a7c8) | Version branches 14–23 observed | In-tree compiler fork | Would require maintaining a separate extraction and registration layer for each API family | Reviewed the complete [llvm-22.x LICENSE](https://github.com/KomiMoe/Arkari/blob/a9a96585fc3f09d9991a638340cbb5100793a7c8/LICENSE). Apache 2.0 §§2–4 permit adaptation and redistribution subject to license, changes, attributions and applicable NOTICE terms. No clearance inferred for other refs or imported components. Existing standalone branches need fewer local changes. |
 | [lich4/ollvm-pass](https://github.com/lich4/ollvm-pass) | Updated through 2026-04-28. | Combines original OLLVM and Hikari material; README describes multiple pass families and policy-based application. | Separate CMake builds for `obfuscator/` and `hikari/`; README says tested on macOS with LLVM 15–19, no Windows support. | No license file or GitHub license declaration was found in the inspected root. Cannot confirm redistribution terms; not selected. |
-| [DreamSoule/ollvm17](https://github.com/DreamSoule/ollvm17) | Last repository push shown by GitHub was 2024-10-08, outside the requested 2025–2026 update window. | Flattening, bogus control flow, substitution, string obfuscation, splitting, indirect branch/call/global. | In-tree patch/replacement against LLVM 17.0.6 source; manual CMake build of patched LLVM. | No license file was present in the inspected repository root; not selected. |
+| [DreamSoule/ollvm17](https://github.com/DreamSoule/ollvm17) | Last repository push shown by GitHub was 2024-10-08. Older maintenance alone is not disqualifying if a branch builds for the required LLVM. | Flattening, bogus control flow, substitution, string obfuscation, splitting, indirect branch/call/global. | In-tree patch/replacement against LLVM 17.0.6 source; manual CMake build of patched LLVM. | No license file was present in the inspected repository root; not selected. |
 | [obfuscator-llvm/obfuscator](https://github.com/obfuscator-llvm/obfuscator) | Original official branch; no longer follows modern LLVM releases. | Original flattening, bogus control flow, substitution and related passes. | Integrated into LLVM 4.0 source; requires building a separate compiler fork. | LLVM-family license text is available, but the project is incompatible with the current LLVM release cadence; baseline only, not selected. |
 
 ## Source and compatibility policy
@@ -17,10 +17,21 @@ The [main license](https://github.com/eshard/obfuscator-llvm/blob/ad26aa21b90cc5
 
 | LLVM | Source at review | Compatibility evidence and changes |
 |---|---|---|
-| 23 and later confirmed majors | `main` at `ad26aa21b90cc5c5118d32114b674d1455f54168` | LLVM 23 branch instruction update. The initial 23.1.7 Release predates the stronger smoke test. New majors wait for explicit support. |
+| 23 and later confirmed majors | `main` at `ad26aa21b90cc5c5118d32114b674d1455f54168` | LLVM 23 branch instruction update. The rebuilt 23.1.7 plugin passed the four-pass arm64 bionic smoke. New majors wait for explicit support. |
 | 19–22 | Same `main` | Source inspection shows the `llvm/Plugins/PassPlugin.h` include is conditional on 22+, the LTO callback signature on 20+, and the cast used by the 23 update is also available on earlier versions. The PHI demotion iterator and `FCmpInst` insertion APIs require 19+. |
 | 9–18 | `fix-build-llvm-15-16` at `25ad72bf72d8c9522c21f74101daa78e47b17c19` plus `main` above | Use the earlier function passes and `Utils.cpp` for the old insertion APIs. Import the `string` directory, registration entry, arm64 header, split fix and CMake integration from main. Adjust optimization level names, vector capacity and callback placement for older APIs. 9/10 expose a function-only OptimizerLast, so the module pass uses PipelineStart. |
 
 Plugin-only jobs regenerate LLVM public headers from verified sources, link the published `libLLVM.so` and run with that exact package. The plugin embeds Android bitcode from the verified NDK host compiler (r21e for 9–18, r28c for 19+). Older LLVM readers cannot reliably consume newer bitcode. No LLVM compiler fork is shipped. Both upstream heads are tracked for legacy packages. Full branch names and commits identify the inputs in the index, manifests and Release notes.
 
 During review, local Linux clang 18, 19 and 20 loaded the plugins, compiled the same test with all four passes enabled, produced 21 branch instructions versus 2 in plain IR and ran the linked program successfully. Android acceptance additionally requires the archive, ELF and arm64 bionic checks in Actions. A passing local check alone does not qualify a release.
+
+On 2026-12-15, a Linux LLVM 14.0.6 build also compiled the legacy branch combination, loaded it through a wrapper, checked removal of the test string literal and presence of global constructors, changed IR branch instructions from 2 to 21, and linked and ran the program with exit 0. This is additional API compatibility evidence, not an Android release claim.
+
+The following public packages have complete Android acceptance results. Each run built the plugin against the published matching LLVM library, passed archive and API 28 ELF checks, and ran the four-pass wrapper smoke on native arm64 Termux/bionic. All four report `IR branches: 2 -> 21` and exit 0.
+
+| Published OLLVM | Acceptance run |
+|---|---|
+| 20.1.8 | [49453761563](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49453761563) |
+| 21.1.8 | [49445646871](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445646871) |
+| 22.1.8 | [49445641421](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445641421) |
+| 23.1.7 | [49445208206](https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/actions/runs/49445208206) |

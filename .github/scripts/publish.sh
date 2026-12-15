@@ -64,6 +64,13 @@ if kind == "ollvm":
         lines.append(f"- Plugin: `{part['repository']}:{part['branch']}@{part['commit']}` (SHA-256 `{part['sha256']}`)")
     lines.append(f"- Requires matching `llvm-{version}` under `android-sdk/llvm/{version}`.")
     lines.extend('- ' + line for line in smoke['stdout'].splitlines() if line.startswith('IR branches: '))
+else:
+    if source.get('omittedTools'):
+        lines.append('- Historical upstream tool omissions: ' + ', '.join(f'`{name}`' for name in source['omittedTools']))
+    if source.get('omittedPaths'):
+        lines.append('- Historical component/helper omissions: ' + ', '.join(f'`{name}`' for name in source['omittedPaths']))
+    for adjustment in source.get('buildPatches', []):
+        lines.append('- Build compatibility patch: ' + adjustment)
 pathlib.Path(notes_path).write_text("\n".join(lines) + "\n", "utf-8")
 PY
   if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
