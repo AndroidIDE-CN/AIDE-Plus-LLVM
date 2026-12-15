@@ -159,6 +159,37 @@ def _patch_legacy_clang_shared_library(source: Path):
     return True
 
 
+def _patch_android_llvm_shared_library(source: Path):
+    """Old ELF platform lists omit Android and produce an empty libLLVM."""
+    cmake = source / 'llvm/tools/llvm-shlib/CMakeLists.txt'
+    if not cmake.is_file():
+        return False
+    text = cmake.read_text('utf-8')
+    anchor = '("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")'
+    # Newer releases already name Android, or apply whole-archive in else().
+    if '"Android"' in text or anchor not in text or '--whole-archive' not in text:
+        return False
+    if text.count(anchor) != 1:
+        raise BuildError('unsupported historical llvm-shlib ELF platform guard')
+    cmake.write_text(text.replace(anchor, anchor + ' OR ("${CMAKE_SYSTEM_NAME}" STREQUAL "Android")', 1), 'utf-8')
+    return True
+
+
+def _patch_legacy_polly_header(source: Path):
+    """Backport the explicit ISL ID declarations added upstream in LLVM 12."""
+    header = source / 'polly/lib/External/ppcg/print.c'
+    if not header.is_file():
+        return False
+    text = header.read_text('utf-8')
+    if '#include <isl/id.h>' in text or 'isl_id_alloc(' not in text:
+        return False
+    anchor = '#include <isl/ast_build.h>'
+    if text.count(anchor) != 1:
+        raise BuildError('unsupported historical Polly PPCG include layout')
+    header.write_text(text.replace(anchor, anchor + '\n#include <isl/id.h>', 1), 'utf-8')
+    return True
+
+
 def _build_host_tablegens(source: Path, work: Path):
     """Build native generators that the Android cross build cannot execute."""
     build = work / "build/host-tablegen"
@@ -408,6 +439,10 @@ def build(version: str, out: Path, work: Path, kinds=("llvm", "ollvm")):
     build_patches = []
     if signals_patched:
         build_patches.append('llvm/include/llvm/Support/Signals.h: include <cstdint> for uintptr_t')
+    if _patch_android_llvm_shared_library(source):
+        build_patches.append('llvm/tools/llvm-shlib/CMakeLists.txt: use ELF whole-archive for Android')
+    if _patch_legacy_polly_header(source):
+        build_patches.append('polly/lib/External/ppcg/print.c: include <isl/id.h> for ISL ID declarations')
     if major <= 17:
         if _patch_legacy_clang_shared_library(source):
             build_patches.append('clang/tools/clang-shlib/CMakeLists.txt: link clang-cpp to LLVM')

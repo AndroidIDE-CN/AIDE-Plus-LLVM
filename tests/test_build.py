@@ -5,7 +5,9 @@ from pathlib import Path
 from unittest.mock import patch
 from packager.build import (_prepare_ollvm_source, _build_plugin_headers, _compat_headers,
                             _cmake_configure, _use_builtin_polly, _patch_legacy_signals_header,
-                            _patch_legacy_clang_shared_library, _install_llvm_tools)
+                            _patch_legacy_clang_shared_library, _patch_android_llvm_shared_library,
+                            _patch_legacy_polly_header, _install_llvm_tools)
+from packager.plugin import adapt
 from packager.upstream import CONFIG
 
 
@@ -115,6 +117,65 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
             (source / 'bolt/tools/binary-analysis/CMakeLists.txt').touch()
             with self.assertRaisesRegex(Exception, 'llvm-bolt-binary-analysis'):
                 _install_llvm_tools(prefix, source)
+
+    def test_historical_android_llvm_includes_entire_static_archives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / 'llvm/tools/llvm-shlib/CMakeLists.txt'
+            cmake.parent.mkdir(parents=True)
+            cmake.write_text('if(("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux") OR (MINGW))\n'
+                             '  set(LIB_NAMES -Wl,--whole-archive ${LIB_NAMES} -Wl,--no-whole-archive)\n'
+                             'endif()\n')
+            self.assertTrue(_patch_android_llvm_shared_library(source))
+            self.assertIn('OR ("${CMAKE_SYSTEM_NAME}" STREQUAL "Android")', cmake.read_text())
+            self.assertFalse(_patch_android_llvm_shared_library(source))
+            modern = 'set(LIB_NAMES -Wl,--whole-archive ${LIB_NAMES} -Wl,--no-whole-archive)\n'
+            cmake.write_text(modern)
+            self.assertFalse(_patch_android_llvm_shared_library(source))
+            self.assertEqual(cmake.read_text(), modern)
+
+    def test_historical_polly_includes_isl_id_declarations_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            header = source / 'polly/lib/External/ppcg/print.c'
+            header.parent.mkdir(parents=True)
+            header.write_text('#include <isl/ast_build.h>\n'
+                              'void f() { isl_id_alloc(ctx, name, NULL); }\n')
+            self.assertTrue(_patch_legacy_polly_header(source))
+            self.assertIn('#include <isl/id.h>', header.read_text())
+            self.assertFalse(_patch_legacy_polly_header(source))
+
+    def test_llvm_9_plugin_uses_legacy_lower_switch_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, supplement = root / 'source', root / 'main'
+            for name in ('source/utils', 'source/split'):
+                (root / name).mkdir(parents=True)
+            for name in ('Plugin.cpp', 'CMakeLists.txt', 'utils/CryptoUtils.h',
+                         'split/SplitBasicBlocks.cpp', 'string/CMakeLists.txt'):
+                path = supplement / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('')
+            (supplement / 'string/Plugin.cpp').touch()
+            plugin = supplement / 'Plugin.cpp'
+            plugin.write_text('#include "llvm/Passes/OptimizationLevel.h"\n'
+                              'namespace llvm {\n'
+                              ' SmallVector<StringRef> passes;\n'
+                              ' addPassesFromEnvVar(MPM, EnvVarPrefix + "PIPELINESTART_PASSES");\n')
+            flatten = source / 'flattening/Flattening.cpp'
+            flatten.parent.mkdir(parents=True)
+            flatten.write_text('#include "llvm/IR/PassManager.h"\n'
+                               '#include "llvm/Transforms/Utils/LowerSwitch.h"\n'
+                               'analysis.intersect(LowerSwitchPass().run(F, AM));\n')
+            with patch('packager.plugin.verify_license'):
+                adapt(source, 9, supplement)
+            adapted_plugin = (source / 'Plugin.cpp').read_text()
+            adapted_flatten = flatten.read_text()
+            self.assertIn('createLowerSwitchPass()', adapted_flatten)
+            self.assertIn('legacy::FunctionPassManager lower(F.getParent());', adapted_flatten)
+            self.assertIn('AM.invalidate(F, PreservedAnalyses::none());', adapted_flatten)
+            self.assertIn('Utils.h', adapted_flatten)
+            self.assertIn('OPTIMIZERLASTEP_PASSES', adapted_plugin)
 
     def test_public_header_generators_are_discovered(self):
         targets = ('include/llvm/CodeGen/GenVT.inc: CUSTOM_COMMAND\n'

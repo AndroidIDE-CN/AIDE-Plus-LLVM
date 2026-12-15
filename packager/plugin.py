@@ -73,6 +73,19 @@ def adapt(source: Path, major: int, supplement: Path | None = None):
                  '#if __has_include("llvm/Transforms/Utils/LowerSwitch.h")\n'
                  '#include "llvm/Transforms/Utils/LowerSwitch.h"\n#else\n'
                  '#include "llvm/Transforms/Utils.h"\n#endif')
+    if major < 12:
+        flatten = source / 'flattening/Flattening.cpp'
+        _replace(flatten, '#include "llvm/IR/PassManager.h"',
+                 '#include "llvm/IR/PassManager.h"\n#include "llvm/IR/LegacyPassManager.h"')
+        _replace(flatten, 'analysis.intersect(LowerSwitchPass().run(F, AM));',
+                 'legacy::FunctionPassManager lower(F.getParent());\n'
+                 '  lower.add(createLowerSwitchPass());\n'
+                 '  lower.doInitialization();\n'
+                 '  if (lower.run(F)) {\n'
+                 '    AM.invalidate(F, PreservedAnalyses::none());\n'
+                 '    analysis = PreservedAnalyses::none();\n'
+                 '  }\n'
+                 '  lower.doFinalization();')
     if major < 11:
         # OptimizerLast on 9/10 is function-only. Use the module callback.
         anchor = 'addPassesFromEnvVar(MPM, EnvVarPrefix + "PIPELINESTART_PASSES");'
