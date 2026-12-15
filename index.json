@@ -279,6 +279,29 @@
       }
     },
     {
+      "id": "llvm-9.0.1",
+      "kind": "llvm",
+      "version": "9.0.1",
+      "label": "LLVM 9.0.1 · Clang 9",
+      "url": "https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/llvm-9.0.1/llvm-9.0.1-aarch64-linux-android.tar.xz",
+      "sha256": "b46e4ca070d6d25a558778817dfb399bd9fb6c8ca0463f63269f36f684504c3b",
+      "size": 83822868,
+      "archiveRoot": "llvm-9.0.1",
+      "minApi": 28,
+      "companions": [],
+      "expandedSize": 393328983,
+      "prerelease": false,
+      "source": "LLVM 9.0.1 official source release (2019-12-19)",
+      "upstream": {
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-9.0.1/llvm-project-9.0.1.tar.xz",
+        "sha256": "ea241c807e949c24615691a5271e20bcaaa404b28a5f6deb462f9c22b478489b"
+      },
+      "build": {
+        "packager": "8bf27f65e68cf9fc7775be89ea6ddd41fd141bdd",
+        "date": "2026-12-15"
+      }
+    },
+    {
       "id": "ollvm-23.1.8",
       "kind": "ollvm",
       "version": "23.1.8",
