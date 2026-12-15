@@ -24,9 +24,10 @@ class OllvmBuildIntegrationTests(unittest.TestCase):
                 _cmake_configure(source, root / 'build11', root / 'prefix11', ndk, '11.1.0', 0,
                                  tablegens=None)
             configured = [call.args[0] for call in run.call_args_list]
-            self.assertFalse(any('polly' in next(x for x in cmd if x.startswith('-DLLVM_ENABLE_PROJECTS='))
-                                 for cmd in configured[:1]))
-            self.assertIn('polly', next(x for x in configured[1] if x.startswith('-DLLVM_ENABLE_PROJECTS=')))
+            projects = [next(str(x) for x in cmd if str(x).startswith('-DLLVM_ENABLE_PROJECTS='))
+                        for cmd in configured]
+            self.assertNotIn('polly', projects[0])
+            self.assertIn('polly', projects[1])
 
     def test_signals_header_without_standard_declarations(self):
         with tempfile.TemporaryDirectory() as directory:
