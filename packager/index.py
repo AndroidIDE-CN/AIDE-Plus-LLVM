@@ -7,7 +7,7 @@ import re
 import urllib.request
 from pathlib import Path
 
-from .upstream import CONFIG, api
+from .upstream import CONFIG, public_releases
 
 
 def _version_key(value):
@@ -22,14 +22,8 @@ def _download_json(url):
 
 def packages(repository=None):
     repository = repository or CONFIG["repository"]
-    releases = []
-    for page in range(1, 20):
-        current = api(f"repos/{repository}/releases?per_page=100&page={page}")
-        releases.extend(current)
-        if len(current) < 100:
-            break
     result = []
-    for release in releases:
+    for release in public_releases(repository):
         match = re.fullmatch(r"(llvm|ollvm)-(\d+\.\d+\.\d+)", release.get("tag_name", ""))
         if not match or release.get("draft"):
             continue
@@ -65,16 +59,22 @@ def packages(repository=None):
                         "sha256": source.get("sourceSha256", "")}
             label = f"LLVM {version} · Clang {version.split('.')[0]}"
         else:
-            source_text = (f"eshard/obfuscator-llvm@{source.get('pluginCommit', '')[:12]} "
-                           f"based on LLVM {version}")
+            # The original 23.1.7 manifest predates pluginBranch.
+            branch = source.get('pluginBranch') or ('main' if version == '23.1.7' else '')
+            if not branch or not re.fullmatch('[0-9a-f]{40}', source.get('pluginCommit', '')):
+                raise ValueError(f'incomplete plugin provenance for {version}')
+            source_text = f"{source['pluginRepository']}:{branch}@{source['pluginCommit']}"
+            for extra in source.get('pluginAdditionalSources', []):
+                source_text += f" + {extra['repository']}:{extra['branch']}@{extra['commit']}"
+            source_text += f' based on LLVM {version}'
             upstream = {"url": source.get("pluginSourceUrl", ""),
                         "sha256": source.get("pluginSourceSha256", ""), "commit": source["pluginCommit"]}
             label = f"OLLVM {version} · LLVM pass plugin"
         result.append({
             "id": f"{kind}-{version}", "kind": kind, "version": version, "label": label,
             "url": asset["browser_download_url"], "sha256": sha256, "size": int(asset["size"]),
-            "archiveRoot": package["archiveRoot"], "minApi": int(package["minApi"]),
-            "expandedSize": int(package["expandedSize"]), "prerelease": bool(release.get("prerelease")),
+            "archiveRoot": package["archiveRoot"], "minApi": package["minApi"], "companions": [],
+            "expandedSize": package["expandedSize"], "prerelease": release.get("prerelease", False),
             "source": source_text, "upstream": upstream,
             "build": {"packager": build.get("packager", ""), "date": build.get("date", "")},
         })
@@ -89,20 +89,32 @@ def generate(repository=None):
 
 def write(path: Path, repository=None):
     result = generate(repository)
+    validate_data(result)
     path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", "utf-8")
     return result
 
 
 def validate(path: Path):
-    data = json.loads(path.read_text("utf-8"))
-    if data.get("format") != 1 or not isinstance(data.get("packages"), list):
+    return validate_data(json.loads(path.read_text("utf-8")))
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_data(data):
+    if not isinstance(data, dict) or type(data.get('format')) is not int or \
+            data['format'] != 1 or not isinstance(data.get("packages"), list):
         raise ValueError("index.json must have format=1 and a packages array")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", data.get("repository", "")):
-        raise ValueError("index.json repository must be owner/name")
+    if data.get('repository') != CONFIG['repository']:
+        raise ValueError('wrong index repository')
     seen = set()
+    urls = set()
     previous = {}
     last_sort_key = None
     for item in data["packages"]:
+        if not isinstance(item, dict) or {'directoryName', 'nestedZip', 'repairTextLinks', 'ollvm'} & item.keys():
+            raise ValueError('invalid package or forbidden fields')
         required = ("id", "kind", "version", "label", "url", "sha256", "size", "archiveRoot",
                     "minApi", "expandedSize", "prerelease", "source", "upstream", "build")
         missing = [name for name in required if name not in item]
@@ -110,7 +122,11 @@ def validate(path: Path):
             raise ValueError(f"{item.get('id', '?')} missing fields: {', '.join(missing)}")
         if item["kind"] not in ("llvm", "ollvm"):
             raise ValueError(f"unsupported kind: {item['kind']}")
-        if not re.fullmatch(r"\d+\.\d+\.\d+", item["version"]):
+        if not all(_text(item[key]) for key in ('version', 'label', 'source', 'url', 'sha256')):
+            raise ValueError('package text fields must be nonempty')
+        if item.get('companions') != []:
+            raise ValueError('LLVM packages require companions=[]')
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", item["version"]):
             raise ValueError(f"invalid version for {item['id']}")
         expected_id = f"{item['kind']}-{item['version']}"
         if item["id"] != expected_id:
@@ -120,27 +136,29 @@ def validate(path: Path):
         seen.add(item["id"])
         if not re.fullmatch(r"[a-f0-9]{64}", item["sha256"]):
             raise ValueError(f"invalid SHA-256 for {item['id']}")
-        if item["size"] <= 0 or item["size"] >= 2**31:
+        if type(item['size']) is not int or not 0 < item["size"] < CONFIG['max_asset_bytes']:
             raise ValueError(f"invalid asset size for {item['id']}")
-        if not isinstance(item["expandedSize"], int) or item["expandedSize"] <= 0:
+        if type(item['expandedSize']) is not int or not 0 < item["expandedSize"] <= 16 * 1024**3:
             raise ValueError(f"invalid expandedSize for {item['id']}")
-        if not isinstance(item["minApi"], int) or item["minApi"] < 1 or item["minApi"] > 28:
+        if type(item['minApi']) is not int or not 26 <= item["minApi"] <= 28:
             raise ValueError(f"unsupported minApi for {item['id']}")
         expected_root = f"{item['kind']}-{item['version']}"
         asset_name = f"{expected_root}-aarch64-linux-android.tar.xz"
         if item["archiveRoot"] != expected_root:
             raise ValueError(f"invalid archiveRoot for {item['id']}")
         expected_url = (f"https://github.com/{data['repository']}/releases/download/{expected_root}/{asset_name}")
-        if item["url"] != expected_url:
+        if item["url"] in urls or item["url"] != expected_url:
             raise ValueError(f"unexpected release URL for {item['id']}")
+        urls.add(item['url'])
         if not isinstance(item["prerelease"], bool):
             raise ValueError(f"prerelease must be boolean for {item['id']}")
         upstream = item["upstream"]
-        if not isinstance(upstream, dict) or not upstream.get("url") or \
+        if not isinstance(upstream, dict) or not _text(upstream.get('url')) or \
+                not upstream['url'].startswith('https://') or not _text(upstream.get('sha256')) or \
                 not re.fullmatch(r"[a-f0-9]{64}", upstream.get("sha256", "")):
             raise ValueError(f"invalid upstream source for {item['id']}")
         build = item["build"]
-        if not isinstance(build, dict) or not build.get("packager") or \
+        if not isinstance(build, dict) or not _text(build.get("packager")) or not _text(build.get('date')) or \
                 not re.fullmatch(r"\d{4}-\d{2}-\d{2}", build.get("date", "")):
             raise ValueError(f"invalid build metadata for {item['id']}")
         key = (item["kind"], item["version"])
@@ -152,5 +170,8 @@ def validate(path: Path):
         if last_sort_key is not None and sort_key < last_sort_key:
             raise ValueError("packages must be ordered by kind and descending version")
         last_sort_key = sort_key
+    for kind, version in previous:
+        if kind == 'ollvm' and ('llvm', version) not in previous:
+            raise ValueError(f'no matching LLVM for OLLVM {version}')
     return data
 

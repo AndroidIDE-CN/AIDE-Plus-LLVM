@@ -52,14 +52,11 @@ def llvm_release(version: str, *, require_source: bool = True):
         raise UpstreamError(f"{tag} is not a stable official release")
     assets = {item["name"]: item for item in release.get("assets", [])}
     project_name = f"llvm-project-{version}.src.tar.xz"
-    legacy_names = {
-        "8.0.1": "llvm-8.0.1.src.tar.xz",
-        "9.0.1": "llvm-project-9.0.1.tar.xz",
-    }
-    asset_name = legacy_names.get(version, project_name)
+    legacy = f"llvm-project-{version}.tar.xz"
+    asset_name = legacy if project_name not in assets and legacy in assets else project_name
     source = assets.get(asset_name)
     if version == "8.0.1":
-        parts = []
+        asset_name = "llvm-8.0.1.src.tar.xz"
         for name in (asset_name, "cfe-8.0.1.src.tar.xz", "clang-tools-extra-8.0.1.src.tar.xz",
                      "lld-8.0.1.src.tar.xz", "polly-8.0.1.src.tar.xz"):
             if not assets.get(name) or not assets.get(name + ".sig"):
@@ -93,16 +90,14 @@ def llvm_release(version: str, *, require_source: bool = True):
     }
 
 
-def stable_releases():
-    """Fetch the first page, which is newest-first; the planner filters by date."""
-    items = api(f"repos/{CONFIG['upstream']}/releases?per_page=100&page=1")
-    result = []
-    for item in items:
-        match = re.fullmatch(r"llvmorg-(\d+\.\d+\.\d+)", item.get("tag_name", ""))
-        if item.get("draft") or item.get("prerelease") or not match:
-            continue
-        result.append(llvm_release(match.group(1)))
-    return result
+def public_releases(repository):
+    page = 1
+    while True:
+        items = api(f"repos/{repository}/releases?per_page=100&page={page}")
+        yield from (item for item in items if not item.get('draft'))
+        if len(items) < 100:
+            return
+        page += 1
 
 
 def _download(url: str, destination: Path, expected_size: int = 0, expected_sha256: str = ""):
@@ -142,6 +137,23 @@ def _download(url: str, destination: Path, expected_size: int = 0, expected_sha2
     return {"size": received, "sha1": sha1.hexdigest(), "sha256": actual}
 
 
+def _check_renewal(gpg, home, timestamp):
+    # releases.llvm.org still carries the old 2025 expiry. Only merge verified
+    # self-signatures into the already trusted primary, never import new keys.
+    fingerprint = CONFIG['historical_llvm_signing_key']
+    if not 1746566195 <= timestamp < 1778102195:
+        return False
+    renewal = home / 'renewal.asc'
+    _download('https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x' + fingerprint, renewal)
+    command = [gpg, '--batch', '--homedir', str(home)]
+    subprocess.run(command + ['--import-options', 'merge-only,import-clean', '--import', str(renewal)],
+                   check=True, capture_output=True)
+    keys = subprocess.run(command + ['--with-colons', '--list-keys', fingerprint],
+                          text=True, check=True, capture_output=True).stdout
+    primary = next(line.split(':') for line in keys.splitlines() if line.startswith('pub:'))
+    return primary[1] != 'r' and primary[6].isdigit() and timestamp < int(primary[6])
+
+
 def _verify_signature(source: Path, signature: Path, work: Path):
     gpg = shutil.which("gpg")
     if not gpg:
@@ -159,24 +171,25 @@ def _verify_signature(source: Path, signature: Path, work: Path):
     if verified.returncode:
         raise UpstreamError("LLVM source signature failed: " + verified.stderr.strip())
     fingerprints = []
+    if any(marker in verified.stdout for marker in ('[GNUPG:] REVKEYSIG ', '[GNUPG:] EXPSIG ')):
+        raise UpstreamError('revoked key or expired signature')
     for line in verified.stdout.splitlines():
         if line.startswith("[GNUPG:] VALIDSIG "):
             fields = line.split()
-            fingerprints.extend((fields[2], fields[-1]))
-    approved = set(CONFIG["llvm_signing_keys"])
-    signature_time = 0
-    for line in verified.stdout.splitlines():
-        if line.startswith("[GNUPG:] VALIDSIG "):
-            fields = line.split()
-            if len(fields) > 4 and fields[4].isdigit():
-                signature_time = int(fields[4])
-    signer = next((value for value in fingerprints if value in approved or (
-        value == CONFIG["historical_llvm_signing_key"] and
-        CONFIG["historical_llvm_signing_key_not_after"] > signature_time)), None)
-    if not signer:
-        raise UpstreamError("LLVM source is signed, but signer fingerprint is not allowlisted: "
-                            + (", ".join(fingerprints) or "no VALIDSIG"))
-    return signer
+            if len(fields) < 11 or not fields[4].isdigit():
+                continue
+            timestamp = int(fields[4])
+            for value in dict.fromkeys((fields[2], fields[-1])):
+                fingerprints.append(value)
+                if value in CONFIG['llvm_signing_keys']:
+                    return value
+                if value == CONFIG['historical_llvm_signing_key'] and (
+                    1525317949 <= timestamp < CONFIG['historical_llvm_signing_key_not_after']
+                    or _check_renewal(gpg, home, timestamp)
+                ):
+                    return value
+    raise UpstreamError("LLVM source is signed, but signer fingerprint is not allowlisted: "
+                        + (", ".join(fingerprints) or "no VALIDSIG"))
 
 
 def fetch_llvm_source(release: dict, work: Path):
@@ -218,7 +231,7 @@ def fetch_llvm_source(release: dict, work: Path):
         signature.unlink()
     elif not release.get("source_sha256"):
         raise UpstreamError(f"{name} has no SHA-256 verification value")
-    if release["version"] == "9.0.1":
+    if not name.endswith('.src.tar.xz'):
         from .archive import extract_source
         source = extract_source(work / "downloads" / name, work / "sources",
                                 f"llvm-project-{release['version']}")

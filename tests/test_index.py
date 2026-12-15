@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from packager.index import validate
+from packager.index import validate, validate_data
 
 
 def package(kind="llvm", version="23.1.7"):
@@ -12,13 +12,30 @@ def package(kind="llvm", version="23.1.7"):
         "id": f"{kind}-{version}", "kind": kind, "version": version, "label": kind,
         "url": f"https://github.com/AndroidIDE-CN/AIDE-Plus-LLVM/releases/download/{root}/{root}-aarch64-linux-android.tar.xz",
         "sha256": "a" * 64, "size": 1024, "archiveRoot": root,
-        "minApi": 28, "expandedSize": 4096, "prerelease": False, "source": "official",
+        "minApi": 28, "expandedSize": 4096, "prerelease": False, "source": "official", "companions": [],
         "upstream": {"url": "https://github.com/llvm/llvm-project", "sha256": "b" * 64},
         "build": {"packager": "deadbeef", "date": "2026-12-14"},
     }
 
 
 class IndexTests(unittest.TestCase):
+    def test_app_contract_for_this_repository(self):
+        data = dict(format=1, repository='AndroidIDE-CN/AIDE-Plus-LLVM', packages=[package()])
+        for key, value in [('format', True), ('repository', 'other/repo'), ('packages', [package('ollvm')])]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_data({**data, key: value})
+        for key, value in [('id', 'llvm-X'), ('kind', 'cmake'), ('version', '21'), ('label', ' '),
+                           ('source', None), ('minApi', 25), ('minApi', 29), ('size', True), ('size', 0),
+                           ('expandedSize', 16 * 1024**3 + 1), ('sha256', 'F'*64), ('prerelease', 1),
+                           ('archiveRoot', 'other'), ('companions', ['llvm-23.1.7']),
+                           ('upstream', dict(url='http://llvm.org', sha256='a'*64)),
+                           ('build', dict(packager=' ', date='2025-11-11')), ('build', dict(packager='a', date='')),
+                           ('directoryName', ''), ('nestedZip', False), ('repairTextLinks', []), ('ollvm', {})]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_data({**data, 'packages': [{**package(), key: value}]})
+        with self.assertRaises(ValueError):
+            validate_data({**data, 'packages': [package(), dict(package('ollvm'), url=package()['url'])]})
+
     def test_accepts_llvm_and_ollvm_semver_entries(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "index.json"
